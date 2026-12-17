@@ -158,3 +158,36 @@ def test_balance_check_accepts_oldest_first() -> None:
         row(date_="02/12/2026", amount="-5,00", balance="85,00"),
     )
     assert result.warnings == []
+
+
+def test_mac_line_endings_cr_only() -> None:
+    # Bv. bewaard in Excel/Numbers op de Mac: enkel \r als regeleinde.
+    data = "\r".join([HEADER, row(), row(date_="02/12/2026")]).encode()
+    result = KbcCsvAdapter().parse(data)
+    assert result.errors == [] and len(result.transactions) == 2
+
+
+def test_windows_line_endings_and_quoted_newline() -> None:
+    quoted = row(desc='"TWEE\nREGELS"')
+    data = "\r\n".join([HEADER, quoted, row()]).encode()
+    result = KbcCsvAdapter().parse(data)
+    assert result.errors == [] and result.transactions[0].description.startswith("TWEE")
+
+
+def test_utf16_from_excel_unicode_text() -> None:
+    data = "\n".join([HEADER, row(desc="CAFÉ")]).replace(";", "\t").encode("utf-16")
+    result = KbcCsvAdapter().parse(data)
+    assert result.errors == [] and result.transactions[0].description == "CAFÉ"
+
+
+def test_unreadable_csv_is_an_error_not_a_crash() -> None:
+    data = "\n".join([HEADER, row(desc='"open aanhalingsteken')]).encode()
+    import csv as _csv
+
+    old = _csv.field_size_limit(10)
+    try:
+        result = KbcCsvAdapter().parse(data)
+    finally:
+        _csv.field_size_limit(old)
+    assert result.transactions == []
+    assert result.errors[-1].message == "bestand kon niet als CSV gelezen worden"

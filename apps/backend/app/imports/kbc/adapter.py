@@ -10,9 +10,11 @@ Verwacht formaat (puntkomma, Nederlandse kolomnamen; Franse/Engelse varianten wo
 ``Adres tegenpartij`` worden bewust niet overgenomen (dataminimalisatie).
 """
 
+import codecs
 import csv
 import io
 import re
+from collections.abc import Iterator
 
 from app.imports.base import ImportIssue, NormalizedTransaction, ParseResult
 from app.imports.kbc.parsing import (
@@ -57,7 +59,10 @@ _IBAN = re.compile(r"^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$")
 
 
 def decode(data: bytes) -> str:
-    """KBC levert afhankelijk van platform UTF-8 (met BOM) of Windows-1252."""
+    """KBC levert afhankelijk van platform UTF-8 (met BOM) of Windows-1252. Een bestand dat in
+    Excel opnieuw bewaard werd als "Unicode-tekst" is UTF-16 (met BOM)."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -100,7 +105,18 @@ class KbcCsvAdapter:
             return result
 
         delimiter = _detect_delimiter(lines[0])
-        reader = csv.reader(io.StringIO(text), delimiter=delimiter, quotechar='"')
+        # newline="": de csv-module herkent zelf \n, \r\n en \r (oude Mac-regeleinden,
+        # bv. na bewaren in Excel/Numbers op de Mac).
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, quotechar='"')
+        try:
+            return self._read(reader, result)
+        except csv.Error:
+            # Nooit een interne fout: een onleesbaar bestand wordt een gewone importfout.
+            result.transactions.clear()
+            result.errors.append(ImportIssue("bestand kon niet als CSV gelezen worden"))
+            return result
+
+    def _read(self, reader: Iterator[list[str]], result: ParseResult) -> ParseResult:
         headers = next(reader)
         columns = _map_columns(headers)
 
