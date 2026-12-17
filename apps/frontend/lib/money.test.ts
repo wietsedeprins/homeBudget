@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatCents, formatDate, sumAmounts, toCents } from "./money";
+import { formatAmount, formatCents, formatDate, formatMonth, sumAmounts, toCents } from "./money";
 
 describe("money", () => {
   it("rekent exact in centen", () => {
@@ -27,5 +27,10 @@ describe("money", () => {
   it("formatteert datums zonder tijdzone-verschuiving", () => {
     expect(formatDate("2026-12-02")).toBe("02/12/2026");
     expect(formatDate("2026-12-17T23:30:00+00:00")).toBe("17/12/2026");
+  });
+
+  it("formatteert maanden in het Nederlands", () => {
+    expect(formatMonth("2026-12-01")).toBe("december 2026");
+    expect(formatMonth("2027-03")).toBe("maart 2027");
   });
 });

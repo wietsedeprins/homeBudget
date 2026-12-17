@@ -37,3 +37,14 @@ export function formatDate(isoDate: string): string {
   const [y, m, d] = isoDate.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
 }
+
+const MONTHS_NL = [
+  "januari", "februari", "maart", "april", "mei", "juni",
+  "juli", "augustus", "september", "oktober", "november", "december",
+];
+
+/** "2026-12-01" -> "december 2026" */
+export function formatMonth(isoDate: string): string {
+  const [y, m] = isoDate.slice(0, 7).split("-");
+  return `${MONTHS_NL[Number(m) - 1]} ${y}`;
+}

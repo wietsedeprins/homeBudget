@@ -1,13 +1,15 @@
 """Opdrachtregel: bestanden uit de importmap inlezen.
 
-Voorbeeld (in Docker):
+Voorbeelden (in Docker):
     docker compose exec backend python -m app.cli import /data/imports/kbc-2026-12.csv
+    docker compose exec backend python -m app.cli process
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from app.analytics.engine import process_all
 from app.db.session import _session_factory
 from app.imports import ADAPTERS, get_adapter
 from app.services.importer import import_file
@@ -19,7 +21,17 @@ def main(argv: list[str] | None = None) -> int:
     imp = sub.add_parser("import", help="importeer een of meer bankbestanden")
     imp.add_argument("files", nargs="+", type=Path)
     imp.add_argument("--provider", default="kbc_csv", choices=sorted(ADAPTERS))
+    sub.add_parser("process", help="categorieën en terugkerende betalingen herberekenen")
     args = parser.parse_args(argv)
+
+    if args.command == "process":
+        with _session_factory()() as session:
+            result = process_all(session)
+        print(
+            f"{result.categorized_changed} categorie(ën) gewijzigd, "
+            f"{result.recurring_found} terugkerende reeks(en)"
+        )
+        return 0
 
     adapter = get_adapter(args.provider)
     exit_code = 0

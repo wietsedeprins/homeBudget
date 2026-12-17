@@ -86,6 +86,10 @@ class Transaction(Base):
         ),
         Index("ix_transactions_account_booking_date", "account_id", "booking_date"),
         CheckConstraint("transaction_type IN ('credit', 'debit')", name="type_valid"),
+        CheckConstraint(
+            "category_source IS NULL OR category_source IN ('rule', 'manual', 'internal')",
+            name="category_source_valid",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -105,8 +109,20 @@ class Transaction(Base):
     balance_after: Mapped[Money | None]
     currency: Mapped[str] = mapped_column(String(3))
     transaction_type: Mapped[str] = mapped_column(String(10))
-    # category_id en is_recurring volgen in Sprint 2 (Finance Engine).
     source: Mapped[str] = mapped_column(String(50))
+    # Finance Engine (Sprint 2)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
+    # 'manual' wordt nooit door regels overschreven; 'rule' en 'internal' wel.
+    category_source: Mapped[str | None] = mapped_column(String(10))
+    rule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categorization_rules.id", ondelete="SET NULL")
+    )
+    is_recurring: Mapped[bool] = mapped_column(server_default=text("false"))
+    recurring_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurring_transactions.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     account: Mapped[Account] = relationship()

@@ -42,5 +42,13 @@
 **Let op:** `FINANCEOS_SECRET_KEY` niet wijzigen na de eerste import. Bewaar hem bij de back-ups:
 zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer herkend.
 
+## Maatregelen Sprint 2 (Finance Engine)
+
+- Regels op tegenrekening slaan enkel de HMAC op; de API toont alleen het gemaskeerde nummer.
+- Interne overschrijvingen worden herkend via HMAC-vergelijking, zonder volledige IBAN's.
+- Nieuwe endpoints wijzigen enkel lokale gegevens (categorieën, regels, budgetten, spaardoelen);
+  er komt geen enkele schrijfactie richting de bank bij.
+- Logs van de nabewerking bevatten enkel tellingen.
+
 Nog te doen: authenticatie van de webinterface (vóór gebruik met echte data, uiterlijk Sprint 3),
 versleutelde back-ups (Sprint 5).

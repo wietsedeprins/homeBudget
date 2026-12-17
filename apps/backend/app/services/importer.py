@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.analytics.engine import process_all
 from app.core.identifiers import iban_hmac
 from app.core.masking import mask_iban
 from app.imports.base import BankAdapter, ImportIssue, NormalizedTransaction, ParseResult
@@ -121,7 +122,7 @@ def import_file(
 
     record.status = "completed"
     try:
-        return _store(session, adapter, connection, record, result)
+        stored = _store(session, adapter, connection, record, result)
     except Exception:
         session.rollback()
         # De verbinding kan in dezelfde (teruggedraaide) transactie aangemaakt zijn.
@@ -144,6 +145,20 @@ def import_file(
         session.commit()
         logger.exception("Import mislukt tijdens opslaan (import %s)", failed.id)
         raise
+
+    if stored.rows_imported:
+        _post_process(session)
+    return stored
+
+
+def _post_process(session: Session) -> None:
+    """Categoriseren en terugkerende betalingen herkennen. De import zelf is al gecommit;
+    een fout hier maakt die niet ongedaan en kan later opnieuw gestart worden."""
+    try:
+        process_all(session)
+    except Exception:
+        session.rollback()
+        logger.exception("Verwerking na import mislukt; opnieuw te starten via de API")
 
 
 def _store(

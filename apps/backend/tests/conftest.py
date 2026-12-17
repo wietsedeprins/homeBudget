@@ -89,10 +89,14 @@ def clean_db(database: None) -> Iterator[None]:
     with get_engine().begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs "
-                "RESTART IDENTITY CASCADE"
+                "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs, "
+                "recurring_transactions, budgets, savings_goals RESTART IDENTITY CASCADE"
             )
         )
+        # Standaardcategorieën en -regels (uit migratie 0003) blijven; de rest gaat weg.
+        conn.execute(text("DELETE FROM categorization_rules WHERE NOT is_system"))
+        conn.execute(text("UPDATE categorization_rules SET is_active = true, priority = 10"))
+        conn.execute(text("DELETE FROM categories WHERE NOT is_system"))
     yield
 
 

@@ -91,7 +91,7 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** Sprint 1 afgerond. Volgende: Sprint 2 (Finance Engine).
+**Huidige status:** Sprint 2 afgerond. Volgende: Sprint 3 (Dashboard).
 
 ## Commando's
 
@@ -125,4 +125,7 @@ npm run dev | npm test | npm run typecheck | npm run build
 - Imports zijn alles-of-niets; fout-/waarschuwingsberichten bevatten nooit celwaarden, bedragen of IBAN's.
 - Volledige IBAN's alleen in geheugen tijdens parsing; opslag via `iban_hmac()` + `mask_iban()`.
 - Frontend: bedragen komen als decimale strings uit de API; rekenen/formatteren met `lib/money.ts` (BigInt), nooit `Number()`/`parseFloat`.
-- Fictieve testbestanden staan in `apps/backend/tests/fixtures/kbc/`.
+- Fictieve testbestanden staan in `apps/backend/tests/fixtures/kbc/`; synthetische CSV's in tests via `tests/kbc_builder.py`.
+- Rekenmotor in `app/analytics/`; na wijzigingen aan regels/categorieën `process_all()` aanroepen.
+  Manuele categorieën (`category_source='manual'`) nooit automatisch overschrijven.
+- Nieuwe systeemcategorieën/-regels alleen via een Alembic-migratie.
