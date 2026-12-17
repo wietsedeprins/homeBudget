@@ -91,15 +91,17 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** Sprint 4 afgerond. Volgende: Sprint 5 (Automatisering & Security).
+**Huidige status:** Sprint 5 afgerond – eerste stabiele versie (1.0). Nieuwe wensen als losse verbeteringen.
 
 ## Commando's
 
 ```bash
-cp .env.example .env                 # eenmalig; zet POSTGRES_PASSWORD en FINANCEOS_SECRET_KEY
+./scripts/setup.sh                   # .env aanmaken/aanvullen (sterke secrets) + stack starten
 docker compose up -d --build         # db (5432), backend (8000), frontend (3000), alles op 127.0.0.1
 docker compose ps
-./scripts/test.sh                    # ruff + pytest + tsc + vitest (vereist draaiende db)
+./scripts/test.sh                    # ruff + pytest + tsc + vitest + MCP (vereist draaiende db)
+./scripts/integration-test.sh        # aparte Compose-stack (financeos-it), end-to-end
+docker compose exec backend python -m app.cli backup | restore-test | maintenance | report 2026-11
 docker compose exec backend python -m app.cli import /data/imports/<bestand>.csv
 
 # Backend lokaal (uv)
@@ -143,3 +145,12 @@ npm run dev | npm test | npm run typecheck | npm run build
   data + `meta`. Een nieuwe tool = endpoint in `app/api/mcp.py` + entry in de allowlist
   `apps/mcp-server/src/tools/definitions.ts` (+ `ALLOWED_PATHS` in `src/services/api.ts`) + tests.
 - MCP-server: `cd apps/mcp-server && npm ci && npm test && npm run build`; logt enkel naar stderr.
+- Achtergrondtaken: `app/scheduler.py` (enkel met `FINANCEOS_SCHEDULER=true`, dus niet in tests/CLI).
+  Elke taak via `run_job()` (`app/services/jobs.py`) → `job_runs`; foutteksten via `JobError`,
+  zonder gegevens. Planning met inhaalcontroles (laatste geslaagde run), geen vaste kloktijden.
+- Meldingen: `notify()` met een stabiele `dedup_key` en een Nederlandse frontendlink
+  (`/budgetten`, `/systeem`, ...); nooit IBAN's of individuele verrichtingen in titel/tekst.
+- Onverwachte fouten loggen met `safe_logging.describe(exc)`, nooit `logger.exception` of `str(exc)`.
+- Back-ups enkel via `app/services/backup.py`; herstellen enkel via de CLI, nooit via de API.
+  `pg_dump`/`pg_restore` via `FINANCEOS_PG_BIN_DIR` (lokaal: `scripts/pgtools`, via de db-container).
+- Integratietests in `tests/integration/` (stdlib-HTTP via de frontend-proxy), fictieve data.

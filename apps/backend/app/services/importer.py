@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.analytics.engine import process_all
 from app.core.identifiers import iban_hmac
 from app.core.masking import mask_iban
+from app.core.safe_logging import describe
 from app.imports.base import BankAdapter, ImportIssue, NormalizedTransaction, ParseResult
 from app.models import Account, AuditLog, BankConnection, Import, Transaction
 
@@ -123,7 +124,7 @@ def import_file(
     record.status = "completed"
     try:
         stored = _store(session, adapter, connection, record, result)
-    except Exception:
+    except Exception as exc:
         session.rollback()
         # De verbinding kan in dezelfde (teruggedraaide) transactie aangemaakt zijn.
         connection = _get_connection(session, adapter)
@@ -143,7 +144,7 @@ def import_file(
         session.flush()
         _audit(session, failed)
         session.commit()
-        logger.exception("Import mislukt tijdens opslaan (import %s)", failed.id)
+        logger.error("Import mislukt tijdens opslaan (import %s): %s", failed.id, describe(exc))
         raise
 
     if stored.rows_imported:
@@ -156,9 +157,9 @@ def _post_process(session: Session) -> None:
     een fout hier maakt die niet ongedaan en kan later opnieuw gestart worden."""
     try:
         process_all(session)
-    except Exception:
+    except Exception as exc:
         session.rollback()
-        logger.exception("Verwerking na import mislukt; opnieuw te starten via de API")
+        logger.error("Verwerking na import mislukt (opnieuw te starten): %s", describe(exc))
 
 
 def _store(

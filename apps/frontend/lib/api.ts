@@ -10,6 +10,9 @@ export const API_URL = "/api/backend";
 /** Event dat afgevuurd wordt als de sessie verlopen is (de AuthGate toont dan de login). */
 export const UNAUTHORIZED_EVENT = "financeos:unauthorized";
 
+/** Event na het (on)gelezen markeren van meldingen, zodat de badge meteen bijwerkt. */
+export const NOTIFICATIONS_CHANGED_EVENT = "financeos:notifications-changed";
+
 export type ReadinessStatus = {
   status: "ok" | "unavailable";
   database: "ok" | "unavailable";
@@ -395,3 +398,130 @@ export const fetchSeries = (months = 12, fetchImpl: FetchImpl = fetch) =>
   getJson<Series>(`/summary/series${query({ months })}`, fetchImpl, API_URL);
 export const fetchMonthSummary = (month?: string, fetchImpl: FetchImpl = fetch) =>
   getJson<MonthlySummary>(`/summary/monthly${query({ month })}`, fetchImpl, API_URL);
+
+// --- Meldingen (Sprint 5) ---------------------------------------------------------------------
+export type Severity = "info" | "warning" | "error";
+export type AppNotification = {
+  id: number;
+  kind: string;
+  severity: Severity;
+  title: string;
+  body: string;
+  /** Interne link naar de relevante pagina, bv. "/budgetten". */
+  link: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+export type NotificationList = { unread: number; items: AppNotification[] };
+
+export const fetchNotifications = (unreadOnly = false, fetchImpl: FetchImpl = fetch) =>
+  getJson<NotificationList>(
+    `/notifications${query({ unread_only: unreadOnly || undefined })}`,
+    fetchImpl,
+    API_URL,
+  );
+export const fetchUnreadCount = (fetchImpl: FetchImpl = fetch) =>
+  getJson<{ unread: number }>("/notifications/unread-count", fetchImpl, API_URL);
+export const markNotificationRead = (id: number) =>
+  sendJson<{ updated: number }>("POST", `/notifications/${id}/read`);
+export const markAllNotificationsRead = () =>
+  sendJson<{ updated: number }>("POST", "/notifications/read-all");
+
+// --- Bewaarde rapporten -----------------------------------------------------------------------
+export type ReportSummary = {
+  id: number;
+  kind: string;
+  period_start: string;
+  period_end: string;
+  title: string;
+  created_at: string;
+};
+export type ReportCategory = { category: string; kind: CategoryKind; total: string; count: number };
+export type ReportBudget = {
+  category: string;
+  amount: string;
+  spent: string;
+  remaining: string;
+  percent_used: string;
+  status: "ok" | "warning" | "over";
+  currency: string;
+};
+export type ReportInsight = {
+  kind: string;
+  severity: "info" | "warning";
+  title: string;
+  detail: string;
+};
+export type ReportRecurringChange = {
+  name: string;
+  last_amount: string;
+  previous_amount: string | null;
+  currency: string;
+  last_date: string;
+};
+export type ReportContent = {
+  month: string;
+  title: string;
+  meta: { last_import_at: string | null; first_transaction_date: string | null; last_transaction_date: string | null };
+  summary: {
+    currency: string;
+    partial_month: boolean;
+    income: string;
+    expenses: string;
+    net: string;
+    previous_net: string;
+    transaction_count: number;
+    uncategorized_count: number;
+  };
+  top_expense_categories: ReportCategory[];
+  budgets: ReportBudget[];
+  recurring_changes: ReportRecurringChange[];
+  insights: ReportInsight[];
+};
+export type Report = ReportSummary & { content: ReportContent };
+
+export const fetchReports = (fetchImpl: FetchImpl = fetch) =>
+  getJson<ReportSummary[]>("/reports", fetchImpl, API_URL);
+export const fetchReport = (id: number, fetchImpl: FetchImpl = fetch) =>
+  getJson<Report>(`/reports/${id}`, fetchImpl, API_URL);
+export const createMonthlyReport = (month: string) =>
+  sendJson<Report>("POST", `/reports/monthly${query({ month })}`);
+export const reportMarkdownUrl = (id: number) => `${API_URL}/reports/${id}/markdown`;
+
+// --- Systeem: importdetectie en back-ups ------------------------------------------------------
+export type JobRun = {
+  id: number;
+  job: string;
+  label: string;
+  status: "running" | "ok" | "failed";
+  message: string;
+  started_at: string;
+  finished_at: string | null;
+};
+export type BackupFile = { name: string; size: number; created_at: string };
+export type SystemStatus = {
+  scheduler_enabled: boolean;
+  auto_import: boolean;
+  import_dir: string;
+  import_scan_minutes: number;
+  timezone: string;
+  last_import_at: string | null;
+  last_import_scan: JobRun | null;
+  backups: {
+    configured: boolean;
+    directory: string;
+    interval_hours: number;
+    keep: number;
+    restore_test_days: number;
+    files: BackupFile[];
+    last_backup: JobRun | null;
+    last_restore_test: JobRun | null;
+  };
+  recent_jobs: JobRun[];
+};
+
+export const fetchSystemStatus = (fetchImpl: FetchImpl = fetch) =>
+  getJson<SystemStatus>("/system/status", fetchImpl, API_URL);
+export const runImportScan = () => sendJson<JobRun>("POST", "/system/import-scan");
+export const runBackup = () => sendJson<JobRun>("POST", "/system/backup");
+export const runRestoreTest = () => sendJson<JobRun>("POST", "/system/restore-test");

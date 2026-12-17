@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { type AuthStatus, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { type AuthStatus, NOTIFICATIONS_CHANGED_EVENT, UNAUTHORIZED_EVENT } from "@/lib/api";
 
 import { AuthGate } from "./AuthGate";
 
@@ -71,6 +71,22 @@ describe("AuthGate", () => {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     fireEvent.click(await screen.findByRole("button", { name: "Afmelden" }));
     await waitFor(() => expect(api.logout).toHaveBeenCalled());
+  });
+
+  it("toont het aantal ongelezen meldingen en werkt het bij", async () => {
+    const unread = vi.fn().mockResolvedValue(2);
+    render(<AuthGate api={{ ...makeApi(IN), unread }}>inhoud</AuthGate>);
+    expect(await screen.findByLabelText("2 ongelezen")).toBeInTheDocument();
+    unread.mockResolvedValue(0);
+    window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+    await waitFor(() => expect(screen.queryByLabelText(/ongelezen/)).not.toBeInTheDocument());
+  });
+
+  it("vraagt geen meldingen op zonder aanmelding", async () => {
+    const unread = vi.fn().mockResolvedValue(2);
+    render(<AuthGate api={{ ...makeApi(OUT), unread }}>inhoud</AuthGate>);
+    await screen.findByRole("button", { name: "Aanmelden" });
+    expect(unread).not.toHaveBeenCalled();
   });
 
   it("meldt een onbereikbare backend", async () => {

@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 
 import { NAV_ITEMS } from "@/lib/navigation";
 
-type Props = { username?: string | null; onLogout?: () => void };
+type Props = { username?: string | null; onLogout?: () => void; unread?: number };
 
-export function Sidebar({ username, onLogout }: Props) {
+export function Sidebar({ username, onLogout, unread = 0 }: Props) {
   const pathname = usePathname();
   return (
     <nav className="sidebar" aria-label="Hoofdnavigatie">
@@ -23,6 +23,11 @@ export function Sidebar({ username, onLogout }: Props) {
                 aria-current={pathname === item.href ? "page" : undefined}
               >
                 {item.label}
+                {item.href === "/meldingen" && unread > 0 ? (
+                  <span className="nav-count" aria-label={`${unread} ongelezen`}>
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                ) : null}
               </Link>
             </li>
           ) : (

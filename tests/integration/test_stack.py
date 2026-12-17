@@ -1,0 +1,253 @@
+"""Integratietests over de hele FinanceOS-stack (zie README.md in deze map).
+
+Draait enkel via ``scripts/integration-test.sh``: die start een aparte stack en zet de
+variabelen ``FOS_IT_*``. Alle gegevens zijn fictief (voorbeeld-IBAN's, verzonnen bedragen).
+De tests hangen van elkaar af en lopen in volgorde.
+"""
+
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+BACKEND = os.environ.get("FOS_IT_BACKEND", "")
+FRONTEND = os.environ.get("FOS_IT_FRONTEND", "")
+IMPORTS = Path(os.environ.get("FOS_IT_IMPORTS", "/nonexistent"))
+BACKUPS = Path(os.environ.get("FOS_IT_BACKUPS", "/nonexistent"))
+COMPOSE = os.environ.get("FOS_IT_COMPOSE", "").split()
+ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = pytest.mark.skipif(
+    not (BACKEND and FRONTEND and COMPOSE), reason="enkel via scripts/integration-test.sh"
+)
+
+MAIN = "BE68539007547034"  # voorbeeld-IBAN (geen echte rekening)
+SAVINGS = "BE43068999999501"
+HEADER = (
+    "Rekeningnummer;Rubrieknaam;Naam;Munt;Afschriftnummer;Datum;Omschrijving;Valuta;Bedrag;"
+    "Saldo;credit;debet;rekeningnummer tegenpartij;BIC tegenpartij;Naam tegenpartij;"
+    "Adres tegenpartij;gestructureerde mededeling;Vrije mededeling"
+)
+ROWS = [
+    ("01/11/2026", "2.800,00", "LOON NOVEMBER", "WERKGEVER NV", ""),
+    ("03/11/2026", "-950,00", "HUUR NOVEMBER", "VERHUURDER", ""),
+    ("08/11/2026", "-120,40", "BETALING DEBETKAART COLRUYT GENT", "", ""),
+    ("15/11/2026", "-13,99", "BETALING DEBETKAART NETFLIX.COM", "NETFLIX", ""),
+    ("20/11/2026", "-500,00", "NAAR SPAARREKENING", "", SAVINGS),
+    ("01/12/2026", "2.800,00", "LOON DECEMBER", "WERKGEVER NV", ""),
+    ("04/12/2026", "-180,00", "BETALING DEBETKAART DELHAIZE GENT", "", ""),
+]
+PASSWORD = "integratie-wachtwoord-123"  # noqa: S105 – fictief, enkel voor de wegwerpstack
+STATE: dict[str, Any] = {}
+
+
+def csv_bytes() -> bytes:
+    lines = [HEADER]
+    for day, amount, desc, cp, cp_iban in ROWS:
+        lines.append(
+            f"{MAIN};Zichtrekening;X;EUR;1;{day};{desc};{day};{amount};;;;{cp_iban};;{cp};;;"
+        )
+    return "\n".join(lines).encode()
+
+
+class Http:
+    """Mini-client met cookies (stdlib), via de frontend-proxy zoals de browser."""
+
+    def __init__(self) -> None:
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def request(
+        self, method: str, url: str, body: Any = None, headers: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], bytes]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method)  # noqa: S310 – lokale URL
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        if method != "GET":
+            req.add_header("Origin", FRONTEND)
+        for k, v in (headers or {}).items():
+            req.add_header(k, v)
+        try:
+            with self.opener.open(req, timeout=120) as res:
+                return res.status, {k.lower(): v for k, v in res.headers.items()}, res.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read()
+        except OSError:  # verbinding verbroken (bv. tijdens een herstart)
+            return 0, {}, b""
+
+    def api(self, method: str, path: str, body: Any = None, expect: int = 200) -> Any:
+        status, _, raw = self.request(method, f"{FRONTEND}/api/backend{path}", body)
+        assert status == expect, (method, path, status, raw[:300])
+        return json.loads(raw) if raw else None
+
+
+def compose(*args: str, stdin: bytes | None = None) -> str:
+    result = subprocess.run(  # noqa: S603
+        [*COMPOSE, *args], input=stdin, capture_output=True, check=False, timeout=600
+    )
+    assert result.returncode == 0, result.stderr.decode()[-500:]
+    return result.stdout.decode()
+
+
+def no_full_iban(raw: bytes | str) -> None:
+    text = raw.decode() if isinstance(raw, bytes) else raw
+    assert MAIN not in text and SAVINGS not in text
+    assert not re.search(r"BE\d{14}", text)
+
+
+def wait_ready(web: Http, timeout: float = 120) -> None:
+    """Wachten tot de backend (via de frontend-proxy) weer antwoordt."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if web.request("GET", f"{FRONTEND}/api/backend/health/ready")[0] == 200:
+            return
+        time.sleep(2)
+    raise AssertionError("backend niet opnieuw beschikbaar")
+
+
+@pytest.fixture(scope="module")
+def web() -> Http:
+    return Http()
+
+
+def test_health_and_headers(web: Http) -> None:
+    status, headers, raw = web.request("GET", f"{BACKEND}/health/ready")
+    body = json.loads(raw)
+    assert status == 200 and body["database"] == "ok" and body["migration_revision"] == "0006"
+    assert headers["cache-control"] == "no-store" and headers["x-frame-options"] == "DENY"
+    status, headers, _ = web.request("GET", f"{FRONTEND}/")
+    assert status == 200
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-content-type-options"] == "nosniff"
+    for page in ("/meldingen", "/rapporten", "/systeem", "/transacties"):
+        assert web.request("GET", f"{FRONTEND}{page}")[0] == 200
+
+
+def test_login_required_then_setup(web: Http) -> None:
+    status, _, _ = web.request("GET", f"{FRONTEND}/api/backend/accounts")
+    assert status == 401
+    out = web.api("POST", "/auth/setup", {"username": "test", "password": PASSWORD}, expect=201)
+    assert out["authenticated"] is True
+    assert web.api("GET", "/system/status")["scheduler_enabled"] is True
+
+
+def test_automatic_import(web: Http) -> None:
+    path = IMPORTS / "kbc-export-fictief.csv"
+    path.write_bytes(csv_bytes())
+    old = time.time() - 120
+    os.utime(path, (old, old))
+    run = web.api("POST", "/system/import-scan")
+    assert run["status"] == "ok" and run["message"].startswith("1 nieuw"), run
+    again = web.api("POST", "/system/import-scan")
+    assert again["message"].startswith("0 nieuw") and "1 al gekend" in again["message"]
+    notes = web.api("GET", "/notifications")["items"]
+    assert any(n["title"] == "Nieuwe import: 7 verrichting(en)" for n in notes)
+    for n in notes:
+        no_full_iban(n["title"] + n["body"])
+
+
+def test_data_is_masked_and_exact(web: Http) -> None:
+    status, _, raw = web.request("GET", f"{FRONTEND}/api/backend/accounts")
+    assert status == 200
+    no_full_iban(raw)
+    assert json.loads(raw)[0]["iban_masked"] == "BE** **** **** 7034"
+    summary = web.api("GET", "/summary/monthly?month=2026-11")
+    assert summary["income"] == "2800.00"
+    status, _, raw = web.request("GET", f"{FRONTEND}/api/backend/transactions?limit=50")
+    no_full_iban(raw)
+
+
+def test_monthly_report(web: Http) -> None:
+    report = web.api("POST", "/reports/monthly?month=2026-11", expect=201)
+    assert report["title"] == "Maandrapport november 2026"
+    status, headers, raw = web.request(
+        "GET", f"{FRONTEND}/api/backend/reports/{report['id']}/markdown"
+    )
+    assert status == 200 and headers["content-type"].startswith("text/markdown")
+    assert raw.decode().startswith("# Maandrapport november 2026")
+    no_full_iban(raw)
+
+
+def test_mcp_token_api_and_server() -> None:
+    out = compose("exec", "-T", "backend", "python", "-m", "app.cli", "create-token", "it")
+    token = next(line for line in out.splitlines() if line.startswith("fos_"))
+    STATE["token"] = token
+    req = urllib.request.Request(  # noqa: S310
+        f"{BACKEND}/mcp/report/monthly?month=2026-11",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310
+        raw = res.read()
+    data = json.loads(raw)
+    assert data["summary"]["income"] == "2800.00" and data["meta"]["last_import_at"]
+    no_full_iban(raw)
+
+    env = {
+        **os.environ,
+        "FINANCEOS_API_URL": BACKEND,
+        "FINANCEOS_API_TOKEN": token,
+    }
+    result = subprocess.run(  # noqa: S603
+        ["node", "scripts/smoke.mjs", "--json"],  # noqa: S607
+        cwd=ROOT / "apps" / "mcp-server",
+        env=env,
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()[-500:]
+    smoke = json.loads(result.stdout)
+    assert len(smoke["tools"]) == 9
+    assert all(t["ok"] and t["readOnly"] and t["hasMeta"] for t in smoke["tools"]), smoke
+    assert smoke["prompts"] == ["maandrapport"]
+    assert token not in result.stderr.decode()
+
+
+def test_backup_and_restore_test(web: Http) -> None:
+    run = web.api("POST", "/system/backup")
+    assert run["status"] == "ok", run
+    files = sorted(BACKUPS.glob("financeos-*.fosbak"))
+    assert len(files) == 1
+    raw = files[0].read_bytes()
+    assert raw.startswith(b"FOSBAK1\n") and b"NETFLIX" not in raw and b"LOON" not in raw
+    STATE["backup"] = files[0].name
+    test = web.api("POST", "/system/restore-test")
+    assert test["status"] == "ok" and "7 verrichting(en)" in test["message"], test
+
+
+def test_restore_replaces_database(web: Http) -> None:
+    # Een wijziging ná de back-up moet na herstel verdwenen zijn.
+    web.api("POST", "/reports/monthly?month=2026-12", expect=201)
+    assert len(web.api("GET", "/reports")) == 2
+    out = compose(
+        "exec", "-T", "backend", "python", "-m", "app.cli", "restore",
+        f"/data/backups/{STATE['backup']}", "--yes",
+    )
+    assert "hersteld" in out and "7 verrichtingen" in out
+    compose("restart", "backend")
+    wait_ready(web)
+    reports = web.api("GET", "/reports")  # sessie zat in de back-up: nog steeds aangemeld
+    assert [r["title"] for r in reports] == ["Maandrapport november 2026"]
+    assert web.api("GET", "/summary/monthly?month=2026-11")["income"] == "2800.00"
+
+
+def test_scheduler_runs_maintenance(web: Http) -> None:
+    """De scheduler start ~60 s na de backend een onderhoudsronde (controles, rapport, ...)."""
+    deadline = time.time() + 150
+    jobs: set[str] = set()
+    while time.time() < deadline:
+        status = web.api("GET", "/system/status")
+        jobs = {j["job"] for j in status["recent_jobs"] if j["status"] == "ok"}
+        if {"daily_checks", "monthly_report"} <= jobs:
+            break
+        time.sleep(5)
+    assert {"daily_checks", "monthly_report"} <= jobs, jobs

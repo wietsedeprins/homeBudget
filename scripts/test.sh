@@ -13,6 +13,8 @@ echo "==> Backend"
   cd "$ROOT/apps/backend"
   export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT="${POSTGRES_HOST_PORT:-5432}"
   export FINANCEOS_REQUIRE_DB="${FINANCEOS_REQUIRE_DB:-1}"
+  # Back-uptests: pg_dump/pg_restore uit de databasecontainer (versie = server).
+  export FINANCEOS_PG_BIN_DIR="${FINANCEOS_PG_BIN_DIR:-$ROOT/scripts/pgtools}"
   uv run ruff check .
   uv run ruff format --check .
   uv run pytest

@@ -49,3 +49,28 @@ def test_no_payment_or_transfer_routes() -> None:
     assert len(paths) >= 40, "routes niet gevonden: de controle zou niets testen"
     forbidden = ("payment", "transfer", "betaling", "overschrijving", "pay")
     assert not [p for p in paths if any(word in p for word in forbidden)]
+
+
+def test_security_headers_and_safe_error_logging(caplog: pytest.LogCaptureFixture) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    app = create_app()
+
+    @app.get("/boom-test")
+    def boom() -> None:
+        raise RuntimeError("DETAIL: Key (iban)=(BE68539007547034) bestaat al")
+
+    with TestClient(app) as c:
+        ok = c.get("/health")
+        assert ok.headers["x-content-type-options"] == "nosniff"
+        assert ok.headers["x-frame-options"] == "DENY"
+        assert ok.headers["cache-control"] == "no-store"
+        with caplog.at_level("ERROR"):
+            r = c.get("/boom-test")
+    assert r.status_code == 500 and r.json() == {"detail": "Interne fout."}
+    assert r.headers["cache-control"] == "no-store"
+    logged = caplog.text
+    assert "RuntimeError" in logged and "/boom-test" in logged and "test_health.py" in logged
+    assert "BE68" not in logged and "DETAIL" not in logged

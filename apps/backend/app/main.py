@@ -4,21 +4,48 @@ Alle bankfunctionaliteit is read-only: er bestaan geen endpoints voor betalingen
 overschrijvingen, en die worden ook niet toegevoegd.
 """
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__
-from app.api import auth, banking, finance, health, imports, mcp
+from app.api import auth, banking, finance, health, imports, mcp, system
 from app.api.deps import require_user
 from app.core.config import get_settings
+from app.core.safe_logging import describe
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    # Financiële gegevens nooit laten cachen (browser, proxy).
+    "Cache-Control": "no-store",
+}
+logger = logging.getLogger("app")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Start de geplande taken (enkel met FINANCEOS_SCHEDULER=true, dus niet in tests)."""
+    scheduler = None
+    if get_settings().financeos_scheduler:
+        from app.scheduler import create_scheduler
+
+        scheduler = create_scheduler()
+        scheduler.start()
+    yield
+    if scheduler is not None:
+        scheduler.shutdown(wait=False)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="FinanceOS API", version=__version__)
+    app = FastAPI(title="FinanceOS API", version=__version__, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -26,6 +53,24 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type"],
         allow_credentials=True,
     )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        """Securityheaders op elk antwoord, en onverwachte fouten zonder gegevens loggen.
+
+        Zonder deze opvang logt de server de volledige foutboodschap, die bij databasefouten
+        waarden uit verrichtingen kan bevatten.
+        """
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            route = request.scope.get("route")
+            path = getattr(route, "path", "?")
+            logger.error("Onverwachte fout bij %s %s: %s", request.method, path, describe(exc))
+            response = JSONResponse({"detail": "Interne fout."}, status_code=500)
+        for key, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(key, value)
+        return response
 
     @app.middleware("http")
     async def reject_foreign_origins(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -46,6 +91,9 @@ def create_app() -> FastAPI:
     app.include_router(imports.router, dependencies=protected)
     app.include_router(banking.router, dependencies=protected)
     app.include_router(finance.router, dependencies=protected)
+    app.include_router(system.notifications_router, dependencies=protected)
+    app.include_router(system.reports_router, dependencies=protected)
+    app.include_router(system.system_router, dependencies=protected)
     # MCP: enkel GET en enkel met een API-token (zie app/api/mcp.py).
     app.include_router(mcp.router)
     return app

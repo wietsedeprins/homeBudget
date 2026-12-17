@@ -1,10 +1,19 @@
 # FinanceOS – lokale omgeving. Alle poorten zijn alleen bereikbaar via 127.0.0.1.
 name: financeos
 
+# Hardening: geen extra rechten via setuid, geen Linux-capabilities voor de app-containers.
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-financeos}
       POSTGRES_USER: ${POSTGRES_USER:-financeos}
@@ -24,22 +33,39 @@ services:
       context: ./apps/backend
       dockerfile: ../../infrastructure/docker/backend/Dockerfile
     restart: unless-stopped
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
       FINANCEOS_ENV: ${FINANCEOS_ENV:-development}
       FINANCEOS_SECRET_KEY: ${FINANCEOS_SECRET_KEY:?Zet FINANCEOS_SECRET_KEY in .env (zie .env.example)}
       FINANCEOS_IMPORT_DIR: /data/imports
       FINANCEOS_SESSION_HOURS: ${FINANCEOS_SESSION_HOURS:-12}
       FINANCEOS_COOKIE_SECURE: ${FINANCEOS_COOKIE_SECURE:-false}
-      FINANCEOS_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      FINANCEOS_CORS_ORIGINS: http://localhost:${FINANCEOS_FRONTEND_PORT:-3000},http://127.0.0.1:${FINANCEOS_FRONTEND_PORT:-3000}
+      # Automatisering (Sprint 5): importdetectie, controles, maandrapport, back-ups
+      FINANCEOS_SCHEDULER: "true"
+      FINANCEOS_TIMEZONE: ${FINANCEOS_TIMEZONE:-Europe/Brussels}
+      FINANCEOS_AUTO_IMPORT: ${FINANCEOS_AUTO_IMPORT:-true}
+      FINANCEOS_IMPORT_SCAN_MINUTES: ${FINANCEOS_IMPORT_SCAN_MINUTES:-5}
+      FINANCEOS_STALE_IMPORT_DAYS: ${FINANCEOS_STALE_IMPORT_DAYS:-14}
+      FINANCEOS_BACKUP_DIR: /data/backups
+      FINANCEOS_BACKUP_PASSPHRASE: ${FINANCEOS_BACKUP_PASSPHRASE:-}
+      FINANCEOS_BACKUP_INTERVAL_HOURS: ${FINANCEOS_BACKUP_INTERVAL_HOURS:-24}
+      FINANCEOS_BACKUP_KEEP: ${FINANCEOS_BACKUP_KEEP:-14}
+      FINANCEOS_RESTORE_TEST_DAYS: ${FINANCEOS_RESTORE_TEST_DAYS:-7}
       POSTGRES_DB: ${POSTGRES_DB:-financeos}
       POSTGRES_USER: ${POSTGRES_USER:-financeos}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Zet POSTGRES_PASSWORD in .env}
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${FINANCEOS_BACKEND_PORT:-8000}:8000"
     volumes:
-      - ./data/imports:/data/imports:ro
+      # Mappen op de Mac; instelbaar zodat de integratietests nooit je echte data raken.
+      - ${FINANCEOS_IMPORT_PATH:-./data/imports}:/data/imports:ro
+      - ${FINANCEOS_BACKUP_PATH:-./data/backups}:/data/backups
     depends_on:
       db:
         condition: service_healthy
@@ -49,11 +75,12 @@ services:
       context: ./apps/frontend
       dockerfile: ../../infrastructure/docker/frontend/Dockerfile
     restart: unless-stopped
+    <<: *hardening
     environment:
       # De browser praat enkel met de frontend; die stuurt /api/backend/* door naar de backend.
       FINANCEOS_BACKEND_URL: http://backend:8000
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${FINANCEOS_FRONTEND_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy

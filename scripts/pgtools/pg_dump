@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# pg_dump uit de PostgreSQL-container (zelfde versie als de server), voor de back-uptests op de
+# Mac zonder lokale PostgreSQL-client. Gebruikt door scripts/test.sh via FINANCEOS_PG_BIN_DIR.
+# Verbindt via de socket in de container; PGHOST/PGPORT van de host worden genegeerd.
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+exec docker compose -f "$ROOT/docker-compose.yml" exec -T \
+  -e PGPASSWORD="$PGPASSWORD" -e PGUSER="$PGUSER" -e PGDATABASE="$PGDATABASE" \
+  db pg_dump "$@"

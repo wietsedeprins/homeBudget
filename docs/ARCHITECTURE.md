@@ -143,3 +143,28 @@ Claude Code / Desktop ──stdio──> apps/mcp-server (node dist/index.js)
   `app/schemas/mcp.py`; bedragteksten via `app/core/formatting.py`.
 - Tokens: `app/services/tokens.py` + CLI (`create-token`, `list-tokens`, `revoke-token`);
   `scripts/mcp-setup.sh` bouwt de server en zet het token in `~/.financeos/mcp-token`.
+
+## Automatisering (Sprint 5)
+
+```
+backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
+  APScheduler ── elke N min ──> import_scan: data/imports (read-only) → importer → melding
+             └─ elk uur ─────> maintenance (inhaalcontroles, de Mac staat niet altijd aan):
+                                 daily_checks   1×/dag: budgetten, prijswijzigingen, oude import,
+                                                back-up-configuratie, sleutel, opschonen
+                                 monthly_report vorige maand bewaren zodra die volledig is
+                                 backup         als de laatste geslaagde ouder is dan het interval
+                                 restore_test   als de laatste geslaagde ouder is dan N dagen
+  elke taak → job_runs (run_job), fout → één foutmelding per taak per dag
+```
+
+- `app/scheduler.py`, `app/services/{jobs,import_scan,checks,reports,notifications,backup}.py`.
+- Meldingen hebben een `dedup_key` (unieke index): dezelfde waarschuwing komt nooit dubbel.
+- Back-ups: `pg_dump` uit een geëxporteerde snapshot → AES-256-GCM-bestand in `data/backups`
+  (`pg_dump`/`pg_restore` 17 zitten in het backend-image). Formaat, hersteltest en herstel:
+  [BACKUP.md](BACKUP.md).
+- Webinterface: pagina's Meldingen (badge in de zijbalk), Rapporten en Systeem.
+- Integratietests (`tests/integration`, `./scripts/integration-test.sh`) starten een aparte
+  Compose-stack (project `financeos-it`, andere poorten, tijdelijke mappen en secrets) en testen
+  de keten end-to-end via de frontend-proxy: aanmelden, automatische import, maskering,
+  rapport, MCP-token + alle MCP-tools, back-up, hersteltest, herstel en de planner.

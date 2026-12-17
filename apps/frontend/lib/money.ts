@@ -94,3 +94,31 @@ export function parseAmountInput(input: string): string | null {
   const [whole, fraction = ""] = text.split(".");
   return `${BigInt(whole).toString()}.${fraction.padEnd(2, "0")}`;
 }
+
+const DATE_TIME = new Intl.DateTimeFormat("nl-BE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Brussels",
+});
+
+/** ISO-tijdstip -> "17/12/2026 14:05" (Belgische tijd). */
+export function formatDateTime(iso: string): string {
+  const parts = Object.fromEntries(DATE_TIME.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}
+
+/** Bestandsgrootte: 1536 -> "1,5 kB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["kB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1).replace(".", ",")} ${units[unit]}`;
+}

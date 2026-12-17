@@ -63,6 +63,41 @@ Importeren wijzigt enkel de lokale database; er is geen enkele schrijfactie rich
 
 Er bestaan geen betaal- of overschrijvingsendpoints; een test bewaakt dit.
 
+### Automatisering (Sprint 5)
+
+Allemaal met aanmelding. Herstellen van een back-up kan bewust **niet** via de API.
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/notifications?unread_only=&limit=` | Meldingen (nieuwste eerst) + `unread` |
+| GET | `/notifications/unread-count` | `{"unread": n}` (badge in de zijbalk) |
+| POST | `/notifications/{id}/read` | Eén melding als gelezen markeren |
+| POST | `/notifications/read-all` | Alles als gelezen markeren |
+| GET | `/reports` | Bewaarde rapporten (zonder inhoud) |
+| POST | `/reports/monthly?month=YYYY-MM` | Maandrapport (her)genereren en bewaren, `201` |
+| GET | `/reports/{id}` | Rapport met inhoud (zelfde structuur als MCP `generate_monthly_report`) |
+| GET | `/reports/{id}/markdown` | Rapport als Markdown-download |
+| GET | `/system/status` | Importmap, laatste importscan, back-ups (bestanden, laatste back-up/hersteltest), recente taken |
+| POST | `/system/import-scan` | Importmap nu scannen |
+| POST | `/system/backup` | Nu een versleutelde back-up maken (`FINANCEOS_BACKUP_PASSPHRASE` vereist) |
+| POST | `/system/restore-test` | Laatste back-up nu testen |
+
+De `POST /system/*`-acties geven de taakregistratie terug (`status` `ok`/`failed` + bericht).
+
+### CLI (`docker compose exec backend python -m app.cli …`)
+
+| Commando | Doel |
+|---|---|
+| `import <bestand>…` | Bankbestand(en) importeren |
+| `process` | Categorieën en terugkerende betalingen herberekenen |
+| `set-password <gebruiker>` | Gebruiker aanmaken of wachtwoord resetten |
+| `create-token` / `list-tokens` / `revoke-token <naam>` | MCP-tokens |
+| `scan-imports` | Importmap nu scannen |
+| `report YYYY-MM` | Maandrapport opslaan of vernieuwen |
+| `backup` / `restore-test` | Back-up maken / testen |
+| `maintenance` | Alle geplande controles nu (dagelijkse controles, rapport, back-up, hersteltest) |
+| `restore <bestand> [--yes]` | Back-up terugzetten, zie [BACKUP.md](BACKUP.md) |
+
 ## MCP-API (`/mcp/*`, Sprint 4)
 
 Aparte, **uitsluitend lezende** router voor de MCP-server. Authenticatie met een API-token
