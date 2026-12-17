@@ -13,5 +13,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/spaardoelen", label: "Spaardoelen" },
   { href: "/categorieen", label: "Categorieën" },
   { href: "/import", label: "Import" },
-  { href: "/instellingen", label: "Instellingen", plannedSprint: 5 },
+  { href: "/rapporten", label: "Rapporten" },
+  { href: "/meldingen", label: "Meldingen" },
+  { href: "/systeem", label: "Systeem" },
 ];

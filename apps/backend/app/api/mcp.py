@@ -430,7 +430,11 @@ def monthly_report(
     session: SessionDep, token: TokenDep, month: MonthQuery = None
 ) -> MonthlyReportOut:
     _log(token, "report")
-    m = _resolve_month(month, session)
+    return build_monthly_report(session, _resolve_month(month, session))
+
+
+def build_monthly_report(session: Session, m: date) -> MonthlyReportOut:
+    """Maandrapport (gedeeld door de MCP-tool en de bewaarde rapporten van Sprint 5)."""
     summ = _summary(session, m.strftime("%Y-%m"))
     top = sorted(
         (c for c in summ.categories if c.kind == "expense" and c.total < 0),

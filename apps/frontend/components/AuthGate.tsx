@@ -7,7 +7,9 @@ import {
   type AuthStatus,
   type Credentials,
   fetchAuthStatus,
+  fetchUnreadCount,
   login as apiLogin,
+  NOTIFICATIONS_CHANGED_EVENT,
   logout as apiLogout,
   setupUser,
   UNAUTHORIZED_EVENT,
@@ -18,13 +20,18 @@ type Api = {
   login: (c: Credentials) => Promise<AuthStatus>;
   setup: (c: Credentials) => Promise<AuthStatus>;
   logout: () => Promise<void>;
+  /** Aantal ongelezen meldingen (badge in de navigatie); optioneel. */
+  unread?: () => Promise<number>;
 };
+
+const UNREAD_POLL_MS = 60_000;
 
 const DEFAULT_API: Api = {
   status: () => fetchAuthStatus(),
   login: apiLogin,
   setup: setupUser,
   logout: apiLogout,
+  unread: async () => (await fetchUnreadCount()).unread,
 };
 
 /** Toont de app enkel na aanmelden; bij de eerste start wordt een gebruiker aangemaakt. */
@@ -47,6 +54,29 @@ export function AuthGate({ children, api = DEFAULT_API }: { children: ReactNode;
     window.addEventListener(UNAUTHORIZED_EVENT, refresh);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, refresh);
   }, [refresh]);
+
+  const [unread, setUnread] = useState(0);
+  const authenticated = status?.authenticated === true;
+  useEffect(() => {
+    const load = api.unread;
+    if (!authenticated || !load) return;
+    let active = true;
+    const update = () => {
+      load()
+        .then((n) => {
+          if (active) setUnread(n);
+        })
+        .catch(() => undefined);
+    };
+    update();
+    const timer = window.setInterval(update, UNREAD_POLL_MS);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, update);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, update);
+    };
+  }, [api, authenticated]);
 
   if (offline) {
     return (
@@ -81,6 +111,7 @@ export function AuthGate({ children, api = DEFAULT_API }: { children: ReactNode;
     <div className="shell">
       <Sidebar
         username={status.username}
+        unread={unread}
         onLogout={() => {
           api.logout().finally(refresh);
         }}

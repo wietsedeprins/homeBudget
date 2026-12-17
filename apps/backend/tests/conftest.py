@@ -106,7 +106,8 @@ def clean_db(database: None) -> Iterator[None]:
         conn.execute(
             text(
                 "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs, "
-                "recurring_transactions, budgets, savings_goals, users, user_sessions, api_tokens "
+                "recurring_transactions, budgets, savings_goals, users, user_sessions, api_tokens, "
+                "notifications, reports, job_runs "
                 "RESTART IDENTITY CASCADE"
             )
         )

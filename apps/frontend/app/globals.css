@@ -309,7 +309,8 @@ button:disabled {
   text-decoration: underline;
 }
 
-button.secondary {
+button.secondary,
+a.button.secondary {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -321,7 +322,8 @@ button.danger {
   border: 1px solid #efc4be;
 }
 
-button.small {
+button.small,
+a.button.small {
   padding: 0.2rem 0.6rem;
   font-size: 0.85rem;
 }
@@ -583,4 +585,111 @@ label.inline {
 
 .bar-list a:hover {
   color: var(--accent);
+}
+
+/* --- Sprint 5: meldingen, rapporten, systeem ---------------------------------------------- */
+.nav-count {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--error);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.badge-info {
+  background: #e8f0fb;
+  color: #2457a6;
+}
+
+.badge-error {
+  background: #fbeaea;
+  color: var(--error);
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notification-list li {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border, #e3e8ec);
+}
+
+.notification-list li.unread {
+  font-weight: 600;
+}
+
+.notification-list li p {
+  margin: 0.2rem 0 0;
+  font-weight: 400;
+}
+
+.report-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.report-list button {
+  width: 100%;
+  text-align: left;
+}
+
+.report-list button[aria-current="true"] {
+  font-weight: 700;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+
+.kv dt {
+  color: var(--muted, #5f6b73);
+}
+
+.kv dd {
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  .report-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+a.button {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  text-decoration: none;
+}
+
+.inline-check {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.notification-list small {
+  font-weight: 400;
 }

@@ -22,6 +22,23 @@ class Settings(BaseSettings):
     financeos_session_hours: int = 12
     financeos_cookie_secure: bool = False
 
+    # Automatisering (Sprint 5). De scheduler draait enkel in de API-container
+    # (FINANCEOS_SCHEDULER=true in docker compose), niet in tests of CLI-opdrachten.
+    financeos_scheduler: bool = False
+    financeos_timezone: str = "Europe/Brussels"
+    financeos_auto_import: bool = True
+    financeos_import_scan_minutes: int = 5
+    financeos_stale_import_days: int = 14
+    # Back-ups: versleuteld met een wachtwoordzin (AES-256-GCM, sleutel via scrypt).
+    # Zonder wachtwoordzin worden geen back-ups gemaakt (en verschijnt er een melding).
+    financeos_backup_dir: str = "/data/backups"
+    financeos_backup_passphrase: SecretStr = SecretStr("")
+    financeos_backup_interval_hours: int = 24
+    financeos_backup_keep: int = 14
+    financeos_restore_test_days: int = 7
+    # Map met pg_dump/pg_restore/psql (leeg = PATH); de versie moet bij de server passen.
+    financeos_pg_bin_dir: str = ""
+
     postgres_db: str = "financeos"
     postgres_user: str = "financeos"
     postgres_password: SecretStr = SecretStr("")

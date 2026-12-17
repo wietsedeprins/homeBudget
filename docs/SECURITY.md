@@ -95,4 +95,44 @@ zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer 
   controleerden. `tests/routes.py` overloopt nu de effectieve routes (incl. dependencies) en de
   testen eisen een minimumaantal routes, zodat dit niet meer ongemerkt kan gebeuren.
 
-Nog te doen: versleutelde back-ups en security review (Sprint 5).
+## Maatregelen Sprint 5 (automatisering, back-ups, review)
+
+- **Versleutelde back-ups** (`app/services/backup.py`): `pg_dump` (custom format) uit één
+  databasesnapshot, versleuteld met AES-256-GCM; sleutel via scrypt (n=2^15, r=8, p=1) uit
+  `FINANCEOS_BACKUP_PASSPHRASE` (min. 16 tekens) met een willekeurig zout per bestand. GCM
+  detecteert elke wijziging of een verkeerde wachtwoordzin. Onversleuteld staat enkel het
+  formaat-ID in het bestand; bestanden krijgen rechten 600 en worden atomair geschreven.
+- **Hersteltest** (wekelijks): de laatste back-up wordt ontsleuteld, in een tijdelijke database
+  teruggezet en per tabel vergeleken met het manifest (rijen en schemaversie); daarna wordt
+  de tijdelijke database verwijderd. Een afwijking geeft een foutmelding.
+- **Herstellen** kan enkel via de CLI (`python -m app.cli restore`), met bevestiging, nooit via
+  de API. Eerst in een aparte database hersteld en gecontroleerd, pas dan worden de namen
+  gewisseld; de vorige database blijft bewaard. Een andere `FINANCEOS_SECRET_KEY` dan bij de
+  back-up wordt gedetecteerd (vingerafdruk in het manifest) en geweigerd.
+- **Importdetectie** leest enkel de read-only gemounte importmap, verplaatst of wist niets en
+  herkent bestanden aan hun SHA-256 (nooit dubbel). Meldingen bevatten aggregaten, nooit
+  rekeningnummers of individuele verrichtingen.
+- **Logging zonder gegevens**: onverwachte fouten (API, importer, geplande taken) worden gelogd
+  als fouttype + bestand/regel (`app/core/safe_logging.py`), nooit met de foutboodschap: die kan
+  bij databasefouten waarden uit verrichtingen bevatten. De API antwoordt dan "Interne fout.".
+- **HTTP-headers**: de backend stuurt `Cache-Control: no-store`, `nosniff`, `X-Frame-Options:
+  DENY` en `Referrer-Policy: no-referrer`; de frontend in productie ook een strikte
+  Content-Security-Policy (enkel eigen bronnen, `frame-ancestors 'none'`).
+- **Containers**: `no-new-privileges`, alle Linux-capabilities weg (backend, frontend), backend
+  met read-only root-bestandssysteem (`/tmp` als tmpfs), niet-root gebruikers.
+- **Zwakke sleutel**: een `FINANCEOS_SECRET_KEY` korter dan 32 tekens of een standaardwaarde
+  geeft een melding (niet blokkerend: wijzigen na de eerste import maakt rekeningen
+  onherkenbaar).
+- **Integratietests** draaien in een aparte stack met willekeurige secrets en fictieve data;
+  ze controleren o.a. dat geen volledig IBAN in API-antwoorden, meldingen of rapporten staat.
+
+Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+
+## Sleutels en wachtwoordzinnen
+
+| Geheim | Waar | Kwijt? |
+|---|---|---|
+| `FINANCEOS_SECRET_KEY` | `.env` + wachtwoordbeheerder | Bestaande rekeningen worden bij nieuwe imports niet meer herkend |
+| `FINANCEOS_BACKUP_PASSPHRASE` | `.env` + wachtwoordbeheerder | Back-ups zijn onbruikbaar (geen achterdeur) |
+| `POSTGRES_PASSWORD` | `.env` | Opnieuw instellen in PostgreSQL |
+| MCP-token | `~/.financeos/mcp-token` | Intrekken en opnieuw aanmaken (`mcp-setup.sh`) |

@@ -4,10 +4,10 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: Sprint 4 (Claude MCP) afgerond: Claude kan via een read-only MCP-server saldi,
-> verrichtingen, maandoverzichten, budgetten, abonnementen, spaardoelen en inzichten opvragen
-> en een maandrapport schrijven, bovenop de webinterface (Sprint 3), de rekenmotor (Sprint 2)
-> en de KBC-import (Sprint 1).
+> Status: **versie 1.0** – Sprint 5 (Automatisering & Security) afgerond: automatische
+> importdetectie, maandrapporten, meldingen, dagelijkse versleutelde back-ups met wekelijkse
+> hersteltest, security review en integratietests, bovenop Claude MCP (Sprint 4), de
+> webinterface (Sprint 3), de rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
 
 ## Principes
 
@@ -28,6 +28,8 @@ TypeScript MCP-server · Docker Compose · Pytest + Vitest
 - [Database](docs/DATABASE.md)
 - [Security](docs/SECURITY.md)
 - [API & MCP-tools](docs/API.md)
+- [Back-up en herstel](docs/BACKUP.md)
+- [Security review](docs/SECURITY_REVIEW.md)
 - [Richtlijnen voor Claude Code](CLAUDE.md)
 
 ## Starten (macOS Apple Silicon)
@@ -36,10 +38,15 @@ Vereisten: Docker Desktop. Voor lokaal ontwikkelen buiten Docker ook
 [uv](https://docs.astral.sh/uv/) (Python 3.13) en Node.js 22.
 
 ```bash
-cp .env.example .env        # kies POSTGRES_PASSWORD; FINANCEOS_SECRET_KEY: openssl rand -hex 32
-docker compose up -d --build
+./scripts/setup.sh          # maakt/vult .env aan met sterke secrets en start de stack
 docker compose ps           # alle services "healthy"
 ```
+
+`setup.sh` is veilig om opnieuw te draaien: het vult enkel ontbrekende waarden aan (zo krijgt
+een bestaande installatie `FINANCEOS_BACKUP_PASSPHRASE`) en bouwt/start de containers.
+**Bewaar `FINANCEOS_SECRET_KEY` en `FINANCEOS_BACKUP_PASSPHRASE` uit `.env` in je
+wachtwoordbeheerder.** Manueel kan ook: `cp .env.example .env`, waarden invullen,
+`docker compose up -d --build`.
 
 | Service | URL |
 |---|---|
@@ -61,8 +68,9 @@ docker compose exec backend python -m app.cli set-password <gebruikersnaam>
 ## KBC-verrichtingen importeren
 
 1. Exporteer je verrichtingen in KBC Touch als CSV.
-2. Open http://127.0.0.1:3000/import en kies het bestand, **of** plaats het in `data/imports/` en voer uit:
-   `docker compose exec backend python -m app.cli import /data/imports/<bestand>.csv`
+2. Plaats het bestand in `data/imports/`: binnen enkele minuten wordt het automatisch
+   ingelezen (melding in **Meldingen**). Of kies het op http://127.0.0.1:3000/import, of
+   `docker compose exec backend python -m app.cli import /data/imports/<bestand>.csv`.
 
 Een bestand dat een of meer ongeldige rijen bevat, wordt volledig geweigerd (niets opgeslagen) met
 een foutmelding per rij. Overlappende exports opnieuw importeren is veilig: dubbele verrichtingen
@@ -71,6 +79,19 @@ worden overgeslagen. Saldi zijn de laatst geïmporteerde, geen live KBC-saldi.
 Na elke import worden verrichtingen automatisch gecategoriseerd en terugkerende betalingen
 herkend. Opnieuw berekenen (bv. na een upgrade) gebeurt ook bij het starten van de backend, of manueel:
 `docker compose exec backend python -m app.cli process`
+
+## Automatisering, meldingen en back-ups
+
+De backend werkt op de achtergrond (zolang Docker draait; gemiste taken worden ingehaald):
+
+- **Importdetectie**: nieuwe CSV's in `data/imports/` worden ingelezen (elk bestand één keer).
+- **Meldingen** (zijbalk, met badge): budget bijna op of overschreden, prijswijziging van een
+  abonnement, lang geen import, mislukte import/back-up, back-ups niet ingesteld.
+- **Rapporten**: het maandrapport van vorige maand wordt bewaard zodra die maand volledig
+  geïmporteerd is; elke maand ook manueel te maken en als Markdown te downloaden.
+- **Back-ups**: dagelijks versleuteld in `data/backups/`, 14 bewaard, wekelijks automatisch
+  teruggezet in een testdatabase. Status en knoppen op de pagina **Systeem**.
+  Herstellen en verhuizen naar een nieuwe Mac: [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Claude koppelen (MCP)
 
@@ -89,7 +110,9 @@ cijfers komen altijd uit FinanceOS. Claude Desktop en tokenbeheer: zie [docs/API
 
 ```bash
 cd apps/backend && uv sync && cd ../frontend && npm ci && cd ../mcp-server && npm ci && cd ../..
-./scripts/test.sh
+./scripts/test.sh                 # ruff + pytest + tsc + vitest + MCP (vereist draaiende db)
+./scripts/integration-test.sh     # volledige stack in een aparte, tijdelijke omgeving (~2 min)
+cd apps/mcp-server && npm run smoke   # alle MCP-tools tegen je eigen draaiende stack
 ```
 
 Stoppen: `docker compose down` (data blijft bewaard in het volume `db-data`;

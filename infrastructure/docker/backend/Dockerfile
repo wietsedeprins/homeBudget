@@ -6,6 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
+# PostgreSQL 17-client (pg_dump/pg_restore) voor de versleutelde back-ups; versie = server.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-17 \
+    && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir uv==0.11.32
 WORKDIR /app
 
@@ -14,7 +18,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY . ./
-RUN useradd --create-home --uid 10001 financeos && mkdir -p /data/imports && chown financeos /data/imports
+RUN useradd --create-home --uid 10001 financeos \
+    && mkdir -p /data/imports /data/backups \
+    && chown financeos /data/imports /data/backups
 USER financeos
 
 EXPOSE 8000

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatCents, formatDate, formatMonth, sumAmounts, toCents } from "./money";
+import {
+  formatAmount,
+  formatBytes,
+  formatCents,
+  formatDate,
+  formatDateTime,
+  formatMonth,
+  sumAmounts,
+  toCents,
+} from "./money";
 
 describe("money", () => {
   it("rekent exact in centen", () => {
@@ -67,5 +76,13 @@ describe("hulpfuncties Sprint 3", () => {
     expect(formatPercent("100.0")).toBe("100 %");
     expect(formatMonthShort("2026-03-01")).toBe("mrt '26");
     expect(toChartValue("-1187.84")).toBe(-1187.84);
+  });
+
+  it("formatteert tijdstippen in Belgische tijd en bestandsgroottes", () => {
+    expect(formatDateTime("2026-12-17T08:05:00Z")).toBe("17/12/2026 09:05");
+    expect(formatDateTime("2026-07-01T22:30:00+00:00")).toBe("02/07/2026 00:30");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1536)).toBe("1,5 kB");
+    expect(formatBytes(5 * 1024 * 1024)).toBe("5,0 MB");
   });
 });
