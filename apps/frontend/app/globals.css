@@ -693,3 +693,74 @@ a.button {
 .notification-list small {
   font-weight: 400;
 }
+
+/* Sprint 6: rekeningkeuze, rekeningen en besparingskansen */
+.scope-select {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.scope-select select {
+  min-width: 16rem;
+  max-width: 24rem;
+}
+
+.toolbar .scope-select {
+  margin-bottom: 0;
+}
+
+.scope-select small {
+  font-weight: 400;
+}
+
+.big-number {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 0.25rem 0;
+}
+
+.opportunity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.opportunity-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.opportunity-head h3 {
+  margin: 0 0 0.35rem;
+}
+
+.opportunity-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.opportunity .actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.opportunity details,
+details.card summary {
+  cursor: pointer;
+}
+
+.account-form .kv {
+  margin-bottom: 1rem;
+}

@@ -199,3 +199,30 @@ class MonthlyReportOut(BaseModel):
     insights: list[InsightItem]
     data_quality: DataQuality
     instructions: str
+
+
+class SavingsEvidence(BaseModel):
+    label: str
+    amount: Decimal | None
+    text: str | None
+
+
+class SavingsOpportunityItem(BaseModel):
+    kind: str
+    title: str
+    explanation: str
+    confidence: Literal["high", "medium", "low"]
+    monthly_saving: Decimal | None
+    yearly_saving: Decimal | None
+    currency: str
+    evidence: list[SavingsEvidence]
+
+
+class SavingsOpportunitiesOut(BaseModel):
+    meta: Meta
+    total_yearly: Decimal
+    currency: str
+    hidden_by_user: int
+    opportunities: list[SavingsOpportunityItem]
+    method: list[str]
+    instructions: str

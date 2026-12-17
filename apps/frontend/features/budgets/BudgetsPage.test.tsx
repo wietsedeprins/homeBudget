@@ -30,7 +30,7 @@ describe("BudgetsPage", () => {
       "85",
     );
     fireEvent.click(screen.getByRole("button", { name: "Volgende maand" }));
-    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("2027-01"));
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("2027-01", ""));
   });
 
   it("maakt een budget aan met Belgische bedragnotatie en valideert", async () => {

@@ -6,6 +6,8 @@ import { DataNotice } from "@/components/DataNotice";
 import { StatCard } from "@/components/StatCard";
 import {
   type Account,
+  accountsInScope,
+  type AccountScope,
   fetchAccounts,
   fetchImports,
   fetchMonthlySummary,
@@ -23,11 +25,11 @@ export type OverviewSnapshot = {
   summary: MonthlySummary | null;
 };
 
-async function loadSnapshot(): Promise<OverviewSnapshot> {
+async function loadSnapshot(scope: AccountScope = ""): Promise<OverviewSnapshot> {
   const [accounts, imports, summary] = await Promise.all([
     fetchAccounts(),
     fetchImports(),
-    fetchMonthlySummary(),
+    fetchMonthlySummary(scope),
   ]);
   return { accounts, imports, summary };
 }
@@ -46,23 +48,34 @@ export function totalBalance(accounts: Account[]): string | null {
   return formatCents(sumAmounts(withBalance.map((a) => a.last_balance as string)), currency);
 }
 
-export function OverviewData({ load = loadSnapshot }: { load?: () => Promise<OverviewSnapshot> }) {
+export function OverviewData({
+  load = loadSnapshot,
+  scope = "",
+}: {
+  load?: (scope: AccountScope) => Promise<OverviewSnapshot>;
+  scope?: AccountScope;
+}) {
   const [data, setData] = useState<OverviewSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
-    load()
-      .then((d) => active && setData(d))
+    load(scope)
+      .then((d) => {
+        if (!active) return;
+        setData(d);
+        setFailed(false);
+      })
       .catch(() => active && setFailed(true));
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [load, scope]);
 
   const lastImport = data?.imports.find((i) => i.status === "completed") ?? null;
-  const balance = data ? totalBalance(data.accounts) : null;
-  const withoutBalance = data?.accounts.filter((a) => a.last_balance === null).length ?? 0;
+  const shown = data ? accountsInScope(data.accounts, scope) : [];
+  const balance = data ? totalBalance(shown) : null;
+  const withoutBalance = shown.filter((a) => a.last_balance === null).length;
   // Meest recente verrichting over alle rekeningen; anders de periode van de laatste import.
   const dataUntil = data?.summary?.data.last_transaction_date ?? lastImport?.period_end ?? null;
   const balanceHint =
@@ -124,7 +137,7 @@ export function OverviewData({ load = loadSnapshot }: { load?: () => Promise<Ove
         />
       </div>
 
-      {data && data.accounts.length > 0 ? (
+      {shown.length > 0 ? (
         <section className="card">
           <h2>Rekeningen</h2>
           <table className="table">
@@ -138,7 +151,7 @@ export function OverviewData({ load = loadSnapshot }: { load?: () => Promise<Ove
               </tr>
             </thead>
             <tbody>
-              {data.accounts.map((a) => (
+              {shown.map((a) => (
                 <tr key={a.id}>
                   <td>{a.name ?? "Rekening"}</td>
                   <td>{a.iban_masked}</td>

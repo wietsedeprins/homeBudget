@@ -3,13 +3,14 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.analytics.scope import ScopeError, resolve_scope
 from app.db.session import get_session
-from app.models import Transaction
-from app.schemas.banking import AccountOut, TransactionOut, TransactionPage
+from app.models import Account, AuditLog, Transaction
+from app.schemas.banking import AccountOut, AccountUpdate, TransactionOut, TransactionPage
 from app.services.accounts import list_accounts
 
 router = APIRouter(tags=["banking"])
@@ -21,10 +22,39 @@ def get_accounts(session: SessionDep) -> list[AccountOut]:
     return list_accounts(session)
 
 
+@router.patch("/accounts/{account_id}", response_model=AccountOut)
+def update_account(account_id: int, body: AccountUpdate, session: SessionDep) -> AccountOut:
+    """Naam, soort en zichtbaarheid in analyses. Enkel lokaal; nooit iets bij de bank."""
+    account = session.get(Account, account_id)
+    if account is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rekening niet gevonden.")
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("kind") is None:
+        changes.pop("kind", None)
+    if changes.get("is_hidden") is None:
+        changes.pop("is_hidden", None)
+    for key, value in changes.items():
+        setattr(account, key, value)
+    # Geen naam of nummer in het auditlog: enkel welke velden wijzigden.
+    session.add(
+        AuditLog(
+            action="account_updated",
+            entity="account",
+            entity_id=account.id,
+            details={"fields": sorted(changes)},
+        )
+    )
+    session.commit()
+    return next(a for a in list_accounts(session) if a.id == account_id)
+
+
 @router.get("/transactions", response_model=TransactionPage)
 def get_transactions(
     session: SessionDep,
     account_id: int | None = None,
+    account_kind: Annotated[
+        str | None, Query(description="Enkel zichtbare rekeningen van die soort")
+    ] = None,
     date_from: date | None = None,
     date_to: date | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
@@ -37,6 +67,11 @@ def get_transactions(
     filters = []
     if account_id is not None:
         filters.append(Transaction.account_id == account_id)
+    if account_kind:
+        try:
+            filters.append(resolve_scope(session, kind=account_kind).clause())
+        except ScopeError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if date_from is not None:
         filters.append(Transaction.booking_date >= date_from)
     if date_to is not None:

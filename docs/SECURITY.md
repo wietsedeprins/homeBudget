@@ -128,6 +128,17 @@ zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer 
 
 Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 
+## Maatregelen Sprint 6 (rekeningen, besparingen)
+
+- **Verborgen rekeningen** zijn ook een privacy-instrument: ze tellen niet mee in analyses en
+  zitten in geen enkele MCP-tool (saldi, verrichtingen, abonnementen, rapporten, besparingen).
+- Rekeningen wijzigen is **enkel lokaal** (naam, soort, verbergen); het auditlog bewaart enkel
+  welke velden wijzigden, nooit de naam.
+- Besparingskansen bevatten handelaarsnamen en bedragen (zoals de bestaande abonnementen),
+  rekeningen enkel met hun naam of gemaskeerd nummer. Claude krijgt de kansen met
+  onderbouwing en de instructie niets zelf te herberekenen of te verzinnen; er worden nooit
+  betalingen of overschrijvingen voorgesteld.
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

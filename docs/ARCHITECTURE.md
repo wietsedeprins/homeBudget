@@ -168,3 +168,19 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
   Compose-stack (project `financeos-it`, andere poorten, tijdelijke mappen en secrets) en testen
   de keten end-to-end via de frontend-proxy: aanmelden, automatische import, maskering,
   rapport, MCP-token + alle MCP-tools, back-up, hersteltest, herstel en de planner.
+
+## Rekeningen en besparingen (Sprint 6)
+
+- **Rekeningkeuze** (`app/analytics/scope.py`): `AccountScope` met `clause()` voor
+  `Transaction.account_id` of `RecurringTransaction.account_id`. Standaard alle zichtbare
+  rekeningen; `resolve_scope()` zet `account_id`/`account_kind` uit de API om
+  (`app/api/scope.py`). Samenvattingen, reeksen, budgetten, inzichten en besparingen nemen een
+  scope; MCP gebruikt altijd de standaard (verborgen rekeningen blijven buiten Claude).
+- **Besparingskansen** (`app/analytics/opportunities.py`): live berekend uit terugkerende
+  betalingen en maandtotalen per categorie; elke kans heeft een stabiele `key`, uitleg,
+  zekerheid en onderbouwing in cijfers. Verbergen via `insight_dismissals`. Router
+  `app/api/opportunities.py`, MCP-tool `get_savings_opportunities`, dagelijkse melding via
+  `check_savings_opportunities()`.
+- **Webinterface**: pagina's Besparen en Rekeningen; rekeningkeuze
+  (`components/AccountScopeSelect.tsx`) op Overzicht, Budgetten en Besparen.
+

@@ -13,6 +13,7 @@ PostgreSQL, beheerd via SQLAlchemy-modellen (`apps/backend/app/models/`) en Alem
 | 0004 | `users`, `user_sessions` (webinterface) |
 | 0005 | `api_tokens` (MCP-toegang) |
 | 0006 | `notifications`, `reports`, `job_runs` (automatisering) |
+| 0007 | `accounts.kind`, `accounts.is_hidden`, `insight_dismissals` (rekeningbeheer, besparingen) |
 
 ## Tabellen (geïmplementeerd)
 
@@ -123,6 +124,18 @@ Logboek van geplande taken: `job` (`import_scan`, `daily_checks`, `monthly_repor
 `started_at`, `finished_at`. Importscans worden na 2 dagen opgeruimd, de rest na 180 dagen.
 
 Back-upbestanden staan niet in de database maar in `data/backups` (zie `SECURITY.md`).
+
+## Rekeningen en besparingen (Sprint 6, migratie 0007)
+
+### accounts (nieuwe kolommen)
+`kind` (`checking`, `savings`, `joint`, `other`; standaard `checking`) groepeert rekeningen
+voor filters. `is_hidden` (standaard `false`): de rekening telt niet mee in overzichten,
+budgetten, inzichten, besparingen, maandrapporten en de MCP-tools; verrichtingen blijven bewaard
+en zichtbaar bij Transacties, en overschrijvingen ernaartoe blijven "intern".
+
+### insight_dismissals
+Door de gebruiker verborgen besparingskansen: `key` (uniek), `dismissed_at`. De kansen zelf
+worden niet opgeslagen maar telkens live berekend.
 
 ## Regels
 

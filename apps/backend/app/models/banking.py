@@ -33,10 +33,21 @@ class BankConnection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+ACCOUNT_KINDS = ("checking", "savings", "joint", "other")
+
+
 class Account(Base):
-    """Bankrekening. Het IBAN wordt enkel als HMAC en gemaskeerd bewaard."""
+    """Bankrekening. Het IBAN wordt enkel als HMAC en gemaskeerd bewaard.
+
+    ``kind`` groepeert rekeningen (zicht, spaar, gezamenlijk, andere). Een verborgen rekening
+    (``is_hidden``) telt niet mee in overzichten, budgetten, inzichten, besparingen en de
+    MCP-tools; haar verrichtingen blijven bewaard en zichtbaar bij Transacties.
+    """
 
     __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint("kind IN ('checking', 'savings', 'joint', 'other')", name="kind_valid"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     bank_connection_id: Mapped[int] = mapped_column(ForeignKey("bank_connections.id"))
@@ -44,6 +55,8 @@ class Account(Base):
     iban_masked: Mapped[str] = mapped_column(String(34))
     name: Mapped[str | None] = mapped_column(String(100))
     currency: Mapped[str] = mapped_column(String(3))
+    kind: Mapped[str] = mapped_column(String(10), server_default="checking")
+    is_hidden: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     bank_connection: Mapped[BankConnection] = relationship()

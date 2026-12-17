@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { Amount, CategoryLabel, Empty, ErrorAlert, ProgressBar } from "@/components/ui";
 import {
+  type AccountScope,
   type BudgetStatus,
   type Category,
   fetchBudgetStatus,
@@ -17,6 +18,7 @@ import {
   type Recurring,
   type SavingsGoal,
   type Series,
+  scopeParams,
   type Transaction,
 } from "@/lib/api";
 import { formatAmount, formatDate, formatMonth, formatPercent, monthKey } from "@/lib/money";
@@ -35,21 +37,28 @@ export type DashboardData = {
   recent: Transaction[];
 };
 
-export async function loadDashboard(): Promise<DashboardData> {
+export async function loadDashboard(scope: AccountScope = ""): Promise<DashboardData> {
+  const { account_id, account_kind } = scopeParams(scope);
   const [series, summary, categories, recurring, goals, recent] = await Promise.all([
-    fetchSeries(12),
-    fetchMonthlySummary(),
+    fetchSeries(12, scope),
+    fetchMonthlySummary(scope),
     fetchCategories(),
-    fetchRecurring(),
+    fetchRecurring(undefined, fetch, scope),
     fetchSavingsGoals(),
-    fetchTransactions({ limit: 8 }),
+    fetchTransactions({ limit: 8, account_id, account_kind }),
   ]);
-  const budgets = await fetchBudgetStatus(monthKey(summary.month));
+  const budgets = await fetchBudgetStatus(monthKey(summary.month), scope);
   return { series, summary, categories, budgets, recurring, goals, recent: recent.items };
 }
 
-export function DashboardPanels({ load = loadDashboard }: { load?: () => Promise<DashboardData> }) {
-  const { data, error } = useLoad(load);
+export function DashboardPanels({
+  load = loadDashboard,
+  scope = "",
+}: {
+  load?: (scope: AccountScope) => Promise<DashboardData>;
+  scope?: AccountScope;
+}) {
+  const { data, error } = useLoad(() => load(scope), scope);
   if (error) return <ErrorAlert message={`Dashboard kon niet geladen worden: ${error}`} />;
   if (!data) return null;
   if (data.summary.data.last_transaction_date === null) return null; // nog geen import

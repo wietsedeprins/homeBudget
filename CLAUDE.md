@@ -90,8 +90,10 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 3 – Dashboard | Overzicht, grafieken, transactielijst + filters, categoriebeheer, budgetweergave | Bruikbare webapp |
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
+| 6 – Besparingen & rekeningen | Besparingskansen met onderbouwing, rekeningbeheer (soort, verbergen), filter per rekening | Versie 1.1 |
 
-**Huidige status:** Sprint 5 afgerond – eerste stabiele versie (1.0). Nieuwe wensen als losse verbeteringen.
+**Huidige status:** Sprint 6 afgerond – versie 1.1. Nieuwe wensen als losse verbeteringen of een volgende sprint
+(kandidaten uit het ontwerp, versie 2: cashflowvoorspelling, gezinsanalyse, extra banken, Open Banking).
 
 ## Commando's
 
@@ -154,3 +156,8 @@ npm run dev | npm test | npm run typecheck | npm run build
 - Back-ups enkel via `app/services/backup.py`; herstellen enkel via de CLI, nooit via de API.
   `pg_dump`/`pg_restore` via `FINANCEOS_PG_BIN_DIR` (lokaal: `scripts/pgtools`, via de db-container).
 - Integratietests in `tests/integration/` (stdlib-HTTP via de frontend-proxy), fictieve data.
+- Rekeningkeuze: analysefuncties nemen een `AccountScope` (`app/analytics/scope.py`, standaard
+  alle niet-verborgen rekeningen); API via `ScopeDep` (`app/api/scope.py`). Nieuwe analyses en
+  MCP-endpoints filteren altijd op een scope zodat verborgen rekeningen buiten blijven.
+- Besparingskansen in `app/analytics/opportunities.py`: elke kans heeft een stabiele `key`, een
+  uitleg en `evidence` met de cijfers; bedragen enkel in Python berekend, nooit "geschat".

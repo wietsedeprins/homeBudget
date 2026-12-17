@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session
 
 from app.analytics.budgets import BudgetStatus, budget_status
 from app.analytics.insights import monthly_insights
+from app.analytics.opportunities import savings_opportunities
 from app.analytics.savings import SavingsProgress, all_progress
+from app.analytics.scope import ALL_VISIBLE
 from app.analytics.summaries import ZERO, add_months, monthly_summary
 from app.api.deps import require_mcp_token
 from app.api.finance import _resolve_month, data_freshness, get_monthly_summary
@@ -43,7 +45,10 @@ from app.schemas.mcp import (
     MonthlySummaryMcp,
     RecurringItem,
     RecurringOutMcp,
+    SavingsEvidence,
     SavingsItem,
+    SavingsOpportunitiesOut,
+    SavingsOpportunityItem,
     SavingsOutMcp,
     SpendingOut,
     TransactionItem,
@@ -106,7 +111,7 @@ def _q2(value: Decimal) -> Decimal:
 @router.get("/balances", response_model=BalancesOut)
 def balances(session: SessionDep, token: TokenDep) -> BalancesOut:
     _log(token, "balances")
-    accounts = list_accounts(session)
+    accounts = list_accounts(session, include_hidden=False)
     totals: dict[str, list[Decimal]] = {}
     missing: dict[str, int] = {}
     for a in accounts:
@@ -159,7 +164,11 @@ def transactions(
     start = date_from or end - timedelta(days=30)
     if start > end:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "date_from ligt na date_to")
-    filters = [Transaction.booking_date >= start, Transaction.booking_date <= end]
+    filters = [
+        Transaction.booking_date >= start,
+        Transaction.booking_date <= end,
+        ALL_VISIBLE.clause(),
+    ]
     if category:
         if category.casefold() in ("zonder categorie", "geen", "none"):
             filters.append(Transaction.category_id.is_(None))
@@ -223,7 +232,7 @@ def transactions(
 
 # --- Maandoverzicht -------------------------------------------------------------------------
 def _summary(session: Session, month: str | None) -> MonthlySummaryMcp:
-    out = get_monthly_summary(session, month)
+    out = get_monthly_summary(session, ALL_VISIBLE, month)
     month_date = out.month
     last = out.data.last_transaction_date
     return MonthlySummaryMcp(
@@ -307,7 +316,10 @@ def _recurring_items(session: Session) -> list[RecurringItem]:
     names = _category_names(session)
     rows = session.scalars(
         select(RecurringTransaction)
-        .where(RecurringTransaction.status != "ignored")
+        .where(
+            RecurringTransaction.status != "ignored",
+            ALL_VISIBLE.clause(RecurringTransaction.account_id),
+        )
         .order_by(RecurringTransaction.next_expected_date)
     )
     return [
@@ -416,6 +428,43 @@ def insights(session: SessionDep, token: TokenDep, month: MonthQuery = None) -> 
     )
 
 
+SAVINGS_INSTRUCTIONS = (
+    "Bespreek deze besparingskansen in het Nederlands. Neem bedragen en de onderbouwing "
+    "letterlijk over; reken niets zelf uit en verzin geen extra besparingen of bedragen. "
+    "Vermeld de periode, de datum van de laatste import en de zekerheid (confidence) per kans. "
+    "Het totaal is indicatief. Stel geen betalingen, overschrijvingen of beleggingen voor."
+)
+
+
+@router.get("/savings-opportunities", response_model=SavingsOpportunitiesOut)
+def savings_opportunities_mcp(session: SessionDep, token: TokenDep) -> SavingsOpportunitiesOut:
+    """Besparingskansen over alle zichtbare rekeningen, zonder de door de gebruiker verborgen."""
+    _log(token, "savings_opportunities")
+    report = savings_opportunities(session)
+    return SavingsOpportunitiesOut(
+        meta=_meta(session, report.period_start, report.period_end),
+        total_yearly=report.total_yearly,
+        currency=report.currency,
+        hidden_by_user=report.dismissed_count,
+        opportunities=[
+            SavingsOpportunityItem(
+                kind=o.kind,
+                title=o.title,
+                explanation=o.explanation,
+                confidence=o.confidence,  # type: ignore[arg-type]
+                monthly_saving=o.monthly_saving,
+                yearly_saving=o.yearly_saving,
+                currency=o.currency,
+                evidence=[SavingsEvidence(**vars(e)) for e in o.evidence],
+            )
+            for o in report.opportunities
+            if not o.dismissed
+        ],
+        method=report.method,
+        instructions=SAVINGS_INSTRUCTIONS,
+    )
+
+
 REPORT_INSTRUCTIONS = (
     "Schrijf een kort maandrapport in het Nederlands op basis van uitsluitend deze cijfers. "
     "Neem bedragen letterlijk over; tel niets op en reken niets uit. Vermeld de periode en "
@@ -444,7 +493,7 @@ def build_monthly_report(session: Session, m: date) -> MonthlyReportOut:
     changes = [
         r for r in _recurring_items(session) if r.price_changed and m <= r.last_date < next_month
     ]
-    accounts = list_accounts(session)
+    accounts = list_accounts(session, include_hidden=False)
     return MonthlyReportOut(
         meta=summ.meta,
         month=summ.month,

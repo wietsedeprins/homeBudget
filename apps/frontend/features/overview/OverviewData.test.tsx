@@ -10,6 +10,8 @@ const account = (over: Partial<Account>): Account => ({
   name: "Zichtrekening",
   iban_masked: "BE** **** **** 7034",
   currency: "EUR",
+  kind: "checking",
+  is_hidden: false,
   provider: "kbc_csv",
   transaction_count: 5,
   last_balance: "2519.55",

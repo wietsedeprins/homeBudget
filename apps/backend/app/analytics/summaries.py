@@ -15,6 +15,7 @@ from decimal import Decimal
 from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.orm import Session
 
+from app.analytics.scope import ALL_VISIBLE, AccountScope
 from app.models import Category, Transaction
 
 ZERO = Decimal("0.00")
@@ -62,15 +63,13 @@ class MonthlySummary:
     categories: list[CategoryTotal]
 
 
-def _base(month: date, currency: str, account_id: int | None) -> list:
-    filters = [
+def _base(month: date, currency: str, scope: AccountScope) -> list:
+    return [
         Transaction.booking_date >= month,
         Transaction.booking_date < add_months(month, 1),
         Transaction.currency == currency,
+        scope.clause(),
     ]
-    if account_id is not None:
-        filters.append(Transaction.account_id == account_id)
-    return filters
 
 
 def _kind_expr():
@@ -87,10 +86,10 @@ def _joined(stmt: Select) -> Select:
 
 
 def monthly_summary(
-    session: Session, month: date, currency: str = "EUR", account_id: int | None = None
+    session: Session, month: date, currency: str = "EUR", scope: AccountScope = ALL_VISIBLE
 ) -> MonthlySummary:
     month = first_of_month(month)
-    filters = _base(month, currency, account_id)
+    filters = _base(month, currency, scope)
     kind = _kind_expr()
 
     totals = session.execute(
@@ -143,7 +142,11 @@ class MonthTotals:
 
 
 def monthly_series(
-    session: Session, end_month: date, months: int = 12, currency: str = "EUR"
+    session: Session,
+    end_month: date,
+    months: int = 12,
+    currency: str = "EUR",
+    scope: AccountScope = ALL_VISIBLE,
 ) -> list[MonthTotals]:
     """Inkomsten/uitgaven per maand voor ``months`` maanden t.e.m. ``end_month`` (ook lege)."""
     start = add_months(first_of_month(end_month), -(months - 1))
@@ -163,6 +166,7 @@ def monthly_series(
                 Transaction.booking_date >= start,
                 Transaction.booking_date < end,
                 Transaction.currency == currency,
+                scope.clause(),
             )
         )
         .group_by(month_col)

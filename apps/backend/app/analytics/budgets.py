@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.analytics.scope import ALL_VISIBLE, AccountScope
 from app.analytics.summaries import add_months, first_of_month
 from app.models import Budget, Category, Transaction
 
@@ -44,7 +45,9 @@ def active_budgets(session: Session, month: date) -> list[Budget]:
     return list(chosen.values())
 
 
-def budget_status(session: Session, month: date) -> list[BudgetStatus]:
+def budget_status(
+    session: Session, month: date, scope: AccountScope = ALL_VISIBLE
+) -> list[BudgetStatus]:
     month = first_of_month(month)
     result = []
     for budget in active_budgets(session, month):
@@ -54,6 +57,7 @@ def budget_status(session: Session, month: date) -> list[BudgetStatus]:
                 Transaction.currency == budget.currency,
                 Transaction.booking_date >= month,
                 Transaction.booking_date < add_months(month, 1),
+                scope.clause(),
             )
         )
         spent = -net

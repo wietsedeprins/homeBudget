@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.budgets import budget_status
+from app.analytics.opportunities import NOTIFY_MIN_YEARLY, savings_opportunities
 from app.analytics.summaries import first_of_month
 from app.core.config import get_settings
 from app.core.formatting import money, month_name
@@ -137,6 +138,26 @@ def check_secret_key(session: Session) -> int:
     )
 
 
+def check_savings_opportunities(session: Session) -> int:
+    """Eén melding per nieuwe besparingskans vanaf € 50 per jaar (alle zichtbare rekeningen)."""
+    report = savings_opportunities(session)
+    created = 0
+    for o in report.opportunities:
+        if o.dismissed or o.yearly_saving is None or o.yearly_saving < NOTIFY_MIN_YEARLY:
+            continue
+        created += notify(
+            session,
+            "savings",
+            "info",
+            f"Besparingskans: {o.title}"[:200],
+            f"Tot {money(o.yearly_saving, o.currency)} per jaar. De berekening staat op de "
+            "pagina Besparen.",
+            link="/besparen",
+            dedup_key=f"savings:{o.key}"[:120],
+        )
+    return created
+
+
 def daily_checks(session: Session, now: datetime | None = None) -> str:
     now = now or datetime.now(UTC)
     today = now.date()
@@ -146,6 +167,7 @@ def daily_checks(session: Session, now: datetime | None = None) -> str:
         check_stale_imports(session, now),
         check_backup_configured(session),
         check_secret_key(session),
+        check_savings_opportunities(session),
     )
     pruned = prune_history(session, now)
     session.commit()

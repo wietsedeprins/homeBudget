@@ -45,6 +45,8 @@ ROWS = [
     ("01/12/2026", "2.800,00", "LOON DECEMBER", "WERKGEVER NV", ""),
     ("04/12/2026", "-180,00", "BETALING DEBETKAART DELHAIZE GENT", "", ""),
 ]
+# Laatste migratie (bestanden heten NNNN_beschrijving.py).
+HEAD = max(p.name[:4] for p in (ROOT / "apps/backend/alembic/versions").glob("[0-9]*.py"))
 PASSWORD = "integratie-wachtwoord-123"  # noqa: S105 – fictief, enkel voor de wegwerpstack
 STATE: dict[str, Any] = {}
 
@@ -122,7 +124,7 @@ def web() -> Http:
 def test_health_and_headers(web: Http) -> None:
     status, headers, raw = web.request("GET", f"{BACKEND}/health/ready")
     body = json.loads(raw)
-    assert status == 200 and body["database"] == "ok" and body["migration_revision"] == "0006"
+    assert status == 200 and body["database"] == "ok" and body["migration_revision"] == HEAD
     assert headers["cache-control"] == "no-store" and headers["x-frame-options"] == "DENY"
     status, headers, _ = web.request("GET", f"{FRONTEND}/")
     assert status == 200
@@ -177,6 +179,25 @@ def test_monthly_report(web: Http) -> None:
     no_full_iban(raw)
 
 
+def test_accounts_scope_and_savings(web: Http) -> None:
+    account = web.api("GET", "/accounts")[0]
+    assert account["kind"] == "checking" and account["is_hidden"] is False
+    changed = web.api("PATCH", f"/accounts/{account['id']}", {"kind": "joint"})
+    assert changed["kind"] == "joint"
+    joint = web.api("GET", "/summary/monthly?month=2026-11&account_kind=joint")
+    assert joint["income"] == "2800.00"
+    web.api("PATCH", f"/accounts/{account['id']}", {"is_hidden": True})
+    assert web.api("GET", "/summary/monthly?month=2026-11")["income"] == "0.00"
+    web.api("PATCH", f"/accounts/{account['id']}", {"is_hidden": False, "kind": "checking"})
+    assert web.api("GET", "/summary/monthly?month=2026-11")["income"] == "2800.00"
+
+    status, _, raw = web.request("GET", f"{FRONTEND}/api/backend/savings/opportunities")
+    assert status == 200
+    no_full_iban(raw)
+    report = json.loads(raw)
+    assert report["scope_label"] == "Alle rekeningen" and report["method"]
+
+
 def test_mcp_token_api_and_server() -> None:
     out = compose("exec", "-T", "backend", "python", "-m", "app.cli", "create-token", "it")
     token = next(line for line in out.splitlines() if line.startswith("fos_"))
@@ -206,7 +227,7 @@ def test_mcp_token_api_and_server() -> None:
     )
     assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()[-500:]
     smoke = json.loads(result.stdout)
-    assert len(smoke["tools"]) == 9
+    assert len(smoke["tools"]) == 10
     assert all(t["ok"] and t["readOnly"] and t["hasMeta"] for t in smoke["tools"]), smoke
     assert smoke["prompts"] == ["maandrapport"]
     assert token not in result.stderr.decode()

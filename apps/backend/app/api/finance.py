@@ -22,6 +22,7 @@ from app.analytics.summaries import (
     monthly_summary,
     parse_month,
 )
+from app.api.scope import OptionalScopeDep, ScopeDep
 from app.core.identifiers import iban_hmac, normalize_iban
 from app.core.masking import mask_iban
 from app.db.session import get_session
@@ -247,9 +248,12 @@ def set_transaction_category(
 @router.get("/recurring", response_model=list[RecurringOut])
 def list_recurring(
     session: SessionDep,
+    scope: OptionalScopeDep,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> list[RecurringTransaction]:
     query = select(RecurringTransaction).order_by(RecurringTransaction.next_expected_date)
+    if scope is not None:
+        query = query.where(scope.clause(RecurringTransaction.account_id))
     if status_filter:
         query = query.where(RecurringTransaction.status == status_filter)
     else:
@@ -318,9 +322,12 @@ def delete_budget(budget_id: int, session: SessionDep) -> Response:
 
 
 @router.get("/budgets/status", response_model=list[BudgetStatusOut])
-def get_budget_status(session: SessionDep, month: MonthQuery = None) -> list[BudgetStatusOut]:
+def get_budget_status(
+    session: SessionDep, scope: ScopeDep, month: MonthQuery = None
+) -> list[BudgetStatusOut]:
     return [
-        BudgetStatusOut(**vars(s)) for s in budget_status(session, _resolve_month(month, session))
+        BudgetStatusOut(**vars(s))
+        for s in budget_status(session, _resolve_month(month, session), scope)
     ]
 
 
@@ -390,13 +397,13 @@ def delete_goal(goal_id: int, session: SessionDep) -> Response:
 @router.get("/summary/monthly", response_model=MonthlySummaryOut)
 def get_monthly_summary(
     session: SessionDep,
+    scope: ScopeDep,
     month: MonthQuery = None,
     currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")] = "EUR",
-    account_id: int | None = None,
 ) -> MonthlySummaryOut:
     current_month = _resolve_month(month, session)
-    current = monthly_summary(session, current_month, currency, account_id)
-    previous = monthly_summary(session, add_months(current_month, -1), currency, account_id)
+    current = monthly_summary(session, current_month, currency, scope)
+    previous = monthly_summary(session, add_months(current_month, -1), currency, scope)
     prev_by_key = {(c.category_id, c.kind): c.total for c in previous.categories}
     zero = previous.income * 0
     categories = [
@@ -431,11 +438,12 @@ def get_monthly_summary(
 @router.get("/summary/series", response_model=SeriesOut)
 def get_series(
     session: SessionDep,
+    scope: ScopeDep,
     end_month: MonthQuery = None,
     months: Annotated[int, Query(ge=1, le=60)] = 12,
     currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")] = "EUR",
 ) -> SeriesOut:
-    series = monthly_series(session, _resolve_month(end_month, session), months, currency)
+    series = monthly_series(session, _resolve_month(end_month, session), months, currency, scope)
     return SeriesOut(
         currency=currency,
         months=[MonthTotalsOut(**vars(m)) for m in series],

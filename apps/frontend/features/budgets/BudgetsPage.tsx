@@ -2,13 +2,17 @@
 
 import { type FormEvent, useState } from "react";
 
+import { AccountScopeSelect } from "@/components/AccountScopeSelect";
 import { CategoryOptions, Empty, ErrorAlert, MonthPicker, ProgressBar } from "@/components/ui";
 import {
+  type Account,
+  type AccountScope,
   type Budget,
   type BudgetStatus,
   type Category,
   createBudget,
   deleteBudget,
+  fetchAccounts,
   fetchBudgets,
   fetchBudgetStatus,
   fetchCategories,
@@ -26,7 +30,9 @@ const STATUS_LABELS: Record<BudgetStatus["status"], string> = {
 
 export type BudgetsApi = {
   latestMonth: () => Promise<string>;
-  status: (month: string) => Promise<BudgetStatus[]>;
+  status: (month: string, scope: AccountScope) => Promise<BudgetStatus[]>;
+  /** Rekeningen voor de rekeningkeuze; zonder keuze tellen alle zichtbare rekeningen. */
+  accounts?: () => Promise<Account[]>;
   budgets: () => Promise<Budget[]>;
   categories: () => Promise<Category[]>;
   create: typeof createBudget;
@@ -36,7 +42,8 @@ export type BudgetsApi = {
 
 const DEFAULT_API: BudgetsApi = {
   latestMonth: async () => monthKey((await fetchMonthlySummary()).month),
-  status: (m) => fetchBudgetStatus(m),
+  status: (m, scope) => fetchBudgetStatus(m, scope),
+  accounts: () => fetchAccounts(),
   budgets: () => fetchBudgets(),
   categories: () => fetchCategories(),
   create: createBudget,
@@ -62,7 +69,9 @@ function BudgetsForMonth({
   month: string;
   onMonth: (m: string) => void;
 }) {
-  const status = useLoad(() => api.status(month), month);
+  const [scope, setScope] = useState<AccountScope>("");
+  const accountList = useLoad(() => (api.accounts ? api.accounts() : Promise.resolve([])));
+  const status = useLoad(() => api.status(month, scope), `${month}|${scope}`);
   const lists = useLoad(() => Promise.all([api.budgets(), api.categories()]));
   const [error, setError] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState("");
@@ -122,6 +131,7 @@ function BudgetsForMonth({
     <div className="stack">
       <div className="toolbar">
         <MonthPicker month={month} onChange={onMonth} />
+        <AccountScopeSelect accounts={accountList.data ?? []} value={scope} onChange={setScope} />
         <span className="muted">
           Besteed = uitgaven min terugbetalingen in die categorie, op basis van geïmporteerde gegevens.
         </span>

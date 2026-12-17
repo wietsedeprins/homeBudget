@@ -4,9 +4,9 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: **versie 1.0** – Sprint 5 (Automatisering & Security) afgerond: automatische
-> importdetectie, maandrapporten, meldingen, dagelijkse versleutelde back-ups met wekelijkse
-> hersteltest, security review en integratietests, bovenop Claude MCP (Sprint 4), de
+> Status: **versie 1.1** – Sprint 6 (Besparingen & rekeningen) afgerond: besparingskansen met
+> transparante onderbouwing, rekeningbeheer (naam, soort, verbergen) en filteren per rekening,
+> bovenop versie 1.0: automatisering en back-ups (Sprint 5), Claude MCP (Sprint 4), de
 > webinterface (Sprint 3), de rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
 
 ## Principes
@@ -92,6 +92,18 @@ De backend werkt op de achtergrond (zolang Docker draait; gemiste taken worden i
 - **Back-ups**: dagelijks versleuteld in `data/backups/`, 14 bewaard, wekelijks automatisch
   teruggezet in een testdatabase. Status en knoppen op de pagina **Systeem**.
   Herstellen en verhuizen naar een nieuwe Mac: [docs/BACKUP.md](docs/BACKUP.md).
+
+## Besparen en meerdere rekeningen
+
+- **Rekeningen** (pagina Rekeningen): geef elke rekening een naam en soort (zicht, spaar,
+  gezamenlijk, andere). Een verborgen rekening telt niet mee in overzichten, budgetten,
+  besparingen en wat Claude ziet; de verrichtingen blijven bij Transacties.
+- **Rekeningkeuze** op Overzicht, Budgetten en Besparen: alle rekeningen, een soort of één
+  rekening.
+- **Besparen**: dubbele of overlappende abonnementen, prijsstijgingen, categorieën boven je
+  eigen gemiddelde en bankkosten, telkens met bedrag per maand/jaar, zekerheid en de cijfers
+  erachter. Kansen kan je verbergen; nieuwe kansen vanaf € 50 per jaar geven een melding.
+  Claude: "Waar kan ik besparen?" (tool `get_savings_opportunities`).
 
 ## Claude koppelen (MCP)
 

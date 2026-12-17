@@ -32,6 +32,7 @@ MCP_PATHS = {
     "/mcp/savings",
     "/mcp/insights",
     "/mcp/report/monthly",
+    "/mcp/savings-opportunities",
 }
 
 

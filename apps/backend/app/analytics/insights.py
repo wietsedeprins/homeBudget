@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.budgets import budget_status
+from app.analytics.scope import ALL_VISIBLE, AccountScope
 from app.analytics.summaries import (
     ZERO,
     CategoryTotal,
@@ -76,11 +77,13 @@ def category_changes(
     return insights
 
 
-def monthly_insights(session: Session, month: date, currency: str = "EUR") -> list[Insight]:
-    current = monthly_summary(session, month, currency)
+def monthly_insights(
+    session: Session, month: date, currency: str = "EUR", scope: AccountScope = ALL_VISIBLE
+) -> list[Insight]:
+    current = monthly_summary(session, month, currency, scope)
     if current.transaction_count == 0:
         return []
-    previous = monthly_summary(session, add_months(month, -1), currency)
+    previous = monthly_summary(session, add_months(month, -1), currency, scope)
     insights: list[Insight] = []
 
     if current.net < 0:
@@ -98,7 +101,7 @@ def monthly_insights(session: Session, month: date, currency: str = "EUR") -> li
 
     history = [
         m
-        for m in monthly_series(session, add_months(month, -1), 3, currency)
+        for m in monthly_series(session, add_months(month, -1), 3, currency, scope)
         if m.income != 0 or m.expenses != 0
     ]
     if history:
@@ -123,7 +126,7 @@ def monthly_insights(session: Session, month: date, currency: str = "EUR") -> li
 
     insights.extend(category_changes(current.categories, previous.categories, currency))
 
-    for b in budget_status(session, month):
+    for b in budget_status(session, month, scope):
         if b.status == "ok":
             continue
         over = b.status == "over"
@@ -146,6 +149,7 @@ def monthly_insights(session: Session, month: date, currency: str = "EUR") -> li
     changed = session.scalars(
         select(RecurringTransaction).where(
             RecurringTransaction.status != "ignored",
+            scope.clause(RecurringTransaction.account_id),
             RecurringTransaction.last_date >= month,
             RecurringTransaction.last_date < next_month,
             RecurringTransaction.previous_amount.is_not(None),
