@@ -154,4 +154,22 @@ export const TOOLS: ToolDefinition[] = [
     input: {},
     params: () => ({}),
   },
+  {
+    name: "get_cashflow_forecast",
+    title: "Cashflowvoorspelling",
+    description:
+      "Verwacht saldo van de zichtbare rekeningen voor de komende 30, 60 of 90 dagen, vanaf het " +
+      "laatst geïmporteerde saldo: verwachte inkomsten, vaste en variabele uitgaven, het laagste " +
+      "punt, waarschuwingen per rekening en de eerstvolgende verwachte bedragen. Het is een " +
+      "prognose, geen zekerheid; vermeld het vertrekpunt (start_date)." +
+      COMMON,
+    path: "/mcp/cashflow-forecast",
+    input: {
+      days: z
+        .union([z.literal(30), z.literal(60), z.literal(90)])
+        .optional()
+        .describe("Horizon in dagen: 30, 60 of 90 (standaard 90)."),
+    },
+    params: pick("days"),
+  },
 ];

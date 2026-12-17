@@ -13,7 +13,7 @@ De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/doc
 | GET | `/imports?limit=50` | Importgeschiedenis, nieuwste eerst |
 | GET | `/imports/{id}` | Eén import met fouten en waarschuwingen |
 | GET | `/accounts` | Rekeningen met gemaskeerd nummer, `kind`, `is_hidden`, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
-| PATCH | `/accounts/{id}` | `name` (max. 100, leeg = geen naam), `kind` (`checking`/`savings`/`joint`/`other`), `is_hidden`. Enkel lokaal; auditlog zonder waarden |
+| PATCH | `/accounts/{id}` | `name` (max. 100, leeg = geen naam), `kind` (`checking`/`savings`/`joint`/`other`), `is_hidden`, `low_balance_threshold` (decimale string, max. 2 decimalen, mag negatief; `null` = € 0). Enkel lokaal; auditlog zonder waarden |
 | GET | `/transactions` | Filters: `account_id`, `account_kind`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
 
 ### Authenticatie (Sprint 3)
@@ -69,7 +69,7 @@ Er bestaan geen betaal- of overschrijvingsendpoints; een test bewaakt dit.
 Analyse-endpoints aanvaarden een rekeningkeuze: `account_id` (herhaalbaar) of `account_kind`.
 Zonder keuze tellen **alle niet-verborgen** rekeningen; een expliciet gekozen rekening telt ook
 als ze verborgen is. Geldt voor `/summary/monthly`, `/summary/series`, `/budgets/status`,
-`/savings/opportunities` en (enkel als filter) `/recurring` en `/transactions`
+`/savings/opportunities`, `/forecast/cashflow` en (enkel als filter) `/recurring` en `/transactions`
 (`account_kind`). Onbekende rekening of soort: `422`.
 
 | Methode | Pad | Beschrijving |
@@ -77,6 +77,14 @@ als ze verborgen is. Geldt voor `/summary/monthly`, `/summary/series`, `/budgets
 | GET | `/savings/opportunities` | Besparingskansen met `total_yearly`, periode, `method` en per kans `key`, `kind`, `title`, `explanation`, `confidence` (`high`/`medium`/`low`), `monthly_saving`/`yearly_saving` (of `null`), `evidence` (label + bedrag/tekst), `link`, `dismissed` |
 | POST | `/savings/opportunities/dismiss` | `{"key": "…"}`: kans verbergen (telt niet meer in het totaal) |
 | POST | `/savings/opportunities/restore` | `{"key": "…"}`: verborgen kans terugzetten |
+
+### Cashflowvoorspelling (Sprint 7)
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/forecast/cashflow` | `days` = 30, 60 of 90 (standaard 90; anders `422`) + rekeningkeuze. Verwacht saldo vanaf het laatst geïmporteerde saldo: `start_date`/`end_date`, `start_balance`, `expected_income`, `expected_fixed`, `expected_variable`, `end_balance`, `lowest_balance`/`lowest_date`, `is_stale`, `points` (saldo per dag, totaal), `accounts` (per rekening incl. `threshold` en `below_threshold_date`), `events` (verwachte terugkerende bedragen), `warnings`, `skipped` (rekeningen zonder saldo of in een andere munt, met reden) en `method` |
+
+Eindsaldo = vertrekpunt + inkomsten + vaste uitgaven + variabele uitgaven (exact, in Python).
 
 Soorten kansen (`app/analytics/opportunities.py`), over de laatste 12 volledige maanden:
 
@@ -147,6 +155,7 @@ eerste/laatste verrichtingsdatum, tijdstip van de laatste import en `generated_a
 | `/mcp/insights` | `month` | Vooraf berekende inzichten (zie hieronder) |
 | `/mcp/report/monthly` | `month` | Alles voor een maandrapport + schrijfinstructies |
 | `/mcp/savings-opportunities` | – | Besparingskansen met onderbouwing, zonder door de gebruiker verborgen kansen (Sprint 6) |
+| `/mcp/cashflow-forecast` | `days` (30/60/90) | Cashflowvoorspelling van de zichtbare rekeningen: totalen, saldo per week, per rekening, max. 30 eerstvolgende bedragen, methode (Sprint 7) |
 
 Verborgen rekeningen (`is_hidden`) zitten in geen enkele MCP-tool.
 
@@ -175,6 +184,7 @@ TypeScript-server (stdio) met een vaste allowlist; elke tool roept exact één `
 | get_financial_insights | `/mcp/insights` |
 | generate_monthly_report | `/mcp/report/monthly` |
 | get_savings_opportunities | `/mcp/savings-opportunities` |
+| get_cashflow_forecast | `/mcp/cashflow-forecast` |
 
 Prompt: `maandrapport` (optioneel `month`). Alle tools zijn gemarkeerd als `readOnlyHint`,
 niet-destructief en idempotent. Geen algemene SQL-tool, geen write-tools, geen willekeurige

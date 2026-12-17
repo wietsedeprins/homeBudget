@@ -184,3 +184,22 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
 - **Webinterface**: pagina's Besparen en Rekeningen; rekeningkeuze
   (`components/AccountScopeSelect.tsx`) op Overzicht, Budgetten en Besparen.
 
+## Cashflowvoorspelling (Sprint 7)
+
+- **Rekenmotor** (`app/analytics/forecast.py`, `cashflow_forecast()`): per rekening in de
+  scope vanaf het laatst geïmporteerde saldo (plus latere verrichtingen zonder saldo), dag per
+  dag tot 30/60/90 dagen na het recentste vertrekpunt:
+  - terugkerende reeksen (niet genegeerd) herhalen zich met hun frequentie en laatste bedrag
+    (`occurrence()` behoudt de dag van de maand); gemiste betalingen worden niet ingehaald;
+  - variabele uitgaven = niet-terugkerende uitgaven van de 90 dagen ervoor (zonder
+    `transfer`-categorieën) als gemiddelde per dag; eenmalige inkomsten tellen niet mee;
+  - waarschuwing wanneer het saldo onder `accounts.low_balance_threshold` (standaard € 0) zakt.
+  Rekeningen zonder saldo of in een andere munt worden met reden gemeld (`skipped`), nooit stil
+  weggelaten. `is_stale` als het vertrekpunt meer dan 35 dagen oud is.
+- **API**: `GET /forecast/cashflow` (`app/api/forecast.py`, `ScopeDep`); MCP-tool
+  `get_cashflow_forecast` (`/mcp/cashflow-forecast`, altijd alle zichtbare rekeningen).
+- **Meldingen**: `check_cashflow()` in de dagelijkse controles (horizon 30 dagen), één melding
+  per rekening en vertrekpunt; niet bij verouderde gegevens.
+- **Webinterface**: pagina Cashflow (`features/forecast/`) met grafiek (Recharts, trapvorm),
+  opbouw, per rekening, verwachte vaste bedragen en methode; drempel instelbaar bij Rekeningen.
+

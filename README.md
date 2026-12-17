@@ -4,9 +4,9 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: **versie 1.1** – Sprint 6 (Besparingen & rekeningen) afgerond: besparingskansen met
-> transparante onderbouwing, rekeningbeheer (naam, soort, verbergen) en filteren per rekening,
-> bovenop versie 1.0: automatisering en back-ups (Sprint 5), Claude MCP (Sprint 4), de
+> Status: **versie 1.2** – Sprint 7 (Cashflowvoorspelling) afgerond: verwacht saldo voor de
+> komende 30/60/90 dagen met waarschuwingen, bovenop Sprint 6 (besparingskansen,
+> rekeningbeheer en filteren per rekening) en versie 1.0: automatisering en back-ups (Sprint 5), Claude MCP (Sprint 4), de
 > webinterface (Sprint 3), de rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
 
 ## Principes
@@ -104,6 +104,19 @@ De backend werkt op de achtergrond (zolang Docker draait; gemiste taken worden i
   eigen gemiddelde en bankkosten, telkens met bedrag per maand/jaar, zekerheid en de cijfers
   erachter. Kansen kan je verbergen; nieuwe kansen vanaf € 50 per jaar geven een melding.
   Claude: "Waar kan ik besparen?" (tool `get_savings_opportunities`).
+
+## Cashflowvoorspelling
+
+- **Cashflow** (pagina Cashflow): verwacht saldo voor de komende 30, 60 of 90 dagen, per
+  rekening of samen. Vertrekpunt is het laatst geïmporteerde saldo; daarbij komen je
+  terugkerende inkomsten en uitgaven (loon, huur, abonnementen) en het gemiddelde van je
+  variabele uitgaven van de voorbije 90 dagen. Je ziet het laagste punt, de opbouw en elk
+  verwacht vast bedrag.
+- **Waarschuwing** wanneer een rekening onder haar drempel dreigt te zakken (standaard € 0,
+  instelbaar bij Rekeningen), ook als melding.
+- Claude: "Hoe staat mijn rekening eind volgende maand?" (tool `get_cashflow_forecast`).
+- Het is een prognose, geen zekerheid: klopt een terugkerend bedrag niet, pas het aan of
+  negeer het bij Abonnementen.
 
 ## Claude koppelen (MCP)
 

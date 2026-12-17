@@ -137,6 +137,13 @@ en zichtbaar bij Transacties, en overschrijvingen ernaartoe blijven "intern".
 Door de gebruiker verborgen besparingskansen: `key` (uniek), `dismissed_at`. De kansen zelf
 worden niet opgeslagen maar telkens live berekend.
 
+## Cashflowvoorspelling (Sprint 7, migratie 0008)
+
+### accounts (nieuwe kolom)
+`low_balance_threshold` (`NUMERIC(14,2)`, optioneel, mag negatief): de cashflowvoorspelling
+waarschuwt wanneer het verwachte saldo daaronder zakt; leeg = € 0. De voorspelling zelf wordt
+niet opgeslagen maar telkens live berekend.
+
 ## Regels
 
 - Geldbedragen: `NUMERIC(14,2)` / `Money`, nooit floating-point.

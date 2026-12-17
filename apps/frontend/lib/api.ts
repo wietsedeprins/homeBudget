@@ -65,6 +65,8 @@ export type Account = {
   kind: AccountKind;
   /** Verborgen rekeningen tellen niet mee in overzicht, budgetten, besparingen en Claude. */
   is_hidden: boolean;
+  /** Cashflowwaarschuwing onder dit saldo (decimale string); null = € 0. */
+  low_balance_threshold: string | null;
   provider: string;
   transaction_count: number;
   /** Decimale string, bv. "2519.55" */
@@ -230,7 +232,12 @@ export function accountsInScope(accounts: Account[], scope: AccountScope = ""): 
 
 export const updateAccount = (
   id: number,
-  changes: { name?: string | null; kind?: AccountKind; is_hidden?: boolean },
+  changes: {
+    name?: string | null;
+    kind?: AccountKind;
+    is_hidden?: boolean;
+    low_balance_threshold?: string | null;
+  },
 ) => sendJson<Account>("PATCH", `/accounts/${id}`, changes);
 
 export function fetchMonthlySummary(
@@ -615,3 +622,74 @@ export const dismissOpportunity = (key: string) =>
   sendJson<{ updated: number }>("POST", "/savings/opportunities/dismiss", { key });
 export const restoreOpportunity = (key: string) =>
   sendJson<{ updated: number }>("POST", "/savings/opportunities/restore", { key });
+
+// --- Cashflowvoorspelling (Sprint 7) --------------------------------------------------------
+export type ForecastHorizon = 30 | 60 | 90;
+
+export type ForecastPoint = { date: string; balance: string };
+
+export type ForecastEvent = {
+  date: string;
+  account_id: number;
+  account_label: string;
+  name: string;
+  amount: string;
+  currency: string;
+  frequency: Frequency;
+};
+
+export type AccountForecast = {
+  account_id: number;
+  label: string;
+  kind: AccountKind;
+  currency: string;
+  start_date: string;
+  start_balance: string;
+  expected_income: string;
+  expected_fixed: string;
+  expected_variable: string;
+  variable_per_month: string;
+  end_balance: string;
+  lowest_balance: string;
+  lowest_date: string;
+  threshold: string;
+  threshold_is_default: boolean;
+  below_threshold_date: string | null;
+};
+
+export type ForecastWarning = {
+  account_id: number;
+  account_label: string;
+  date: string;
+  balance: string;
+  threshold: string;
+  currency: string;
+};
+
+export type ForecastReport = {
+  scope_label: string;
+  currency: string;
+  horizon_days: ForecastHorizon;
+  start_date: string | null;
+  end_date: string | null;
+  start_balance: string;
+  end_balance: string;
+  lowest_balance: string;
+  lowest_date: string | null;
+  expected_income: string;
+  expected_fixed: string;
+  expected_variable: string;
+  is_stale: boolean;
+  points: ForecastPoint[];
+  accounts: AccountForecast[];
+  events: ForecastEvent[];
+  warnings: ForecastWarning[];
+  skipped: { label: string; reason: string }[];
+  method: string[];
+};
+
+export const fetchForecast = (
+  days: ForecastHorizon = 90,
+  scope: AccountScope = "",
+  fetchImpl: FetchImpl = fetch,
+) => getJson<ForecastReport>(`/forecast/cashflow${query({ days, ...scopeParams(scope) })}`, fetchImpl, API_URL);

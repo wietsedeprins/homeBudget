@@ -13,7 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__
-from app.api import auth, banking, finance, health, imports, mcp, opportunities, system
+from app.api import (
+    auth,
+    banking,
+    finance,
+    forecast,
+    health,
+    imports,
+    mcp,
+    opportunities,
+    system,
+)
 from app.api.deps import require_user
 from app.core.config import get_settings
 from app.core.safe_logging import describe
@@ -92,6 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(banking.router, dependencies=protected)
     app.include_router(finance.router, dependencies=protected)
     app.include_router(opportunities.router, dependencies=protected)
+    app.include_router(forecast.router, dependencies=protected)
     app.include_router(system.notifications_router, dependencies=protected)
     app.include_router(system.reports_router, dependencies=protected)
     app.include_router(system.system_router, dependencies=protected)

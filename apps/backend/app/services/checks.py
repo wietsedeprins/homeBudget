@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics.budgets import budget_status
+from app.analytics.forecast import cashflow_forecast
 from app.analytics.opportunities import NOTIFY_MIN_YEARLY, savings_opportunities
 from app.analytics.summaries import first_of_month
 from app.core.config import get_settings
@@ -158,6 +159,38 @@ def check_savings_opportunities(session: Session) -> int:
     return created
 
 
+CASHFLOW_NOTIFY_DAYS = 30
+
+
+def check_cashflow(session: Session, today: date) -> int:
+    """Waarschuw wanneer een zichtbare rekening de komende 30 dagen onder haar drempel dreigt
+    te zakken. Eén melding per rekening en vertrekpunt (nieuwe import = nieuwe beoordeling);
+    niet bij verouderde gegevens (daarvoor bestaat de importmelding)."""
+    report = cashflow_forecast(session, horizon_days=CASHFLOW_NOTIFY_DAYS, today=today)
+    if report.is_stale:
+        return 0
+    starts = {a.account_id: a for a in report.accounts}
+    created = 0
+    for w in report.warnings:
+        account = starts[w.account_id]
+        created += notify(
+            session,
+            "cashflow",
+            "warning",
+            f"Saldo {w.account_label} dreigt onder {money(w.threshold, w.currency)} te zakken"[
+                :200
+            ],
+            f"Volgens de voorspelling vanaf {w.date.strftime('%d/%m/%Y')}; laagste verwachte "
+            f"saldo {money(w.balance, w.currency)}. Vertrekpunt: laatst geïmporteerd saldo van "
+            f"{account.start_date.strftime('%d/%m/%Y')}.",
+            link="/cashflow",
+            dedup_key=(f"cashflow:{w.account_id}:{account.start_date.isoformat()}:{w.threshold}")[
+                :120
+            ],
+        )
+    return created
+
+
 def daily_checks(session: Session, now: datetime | None = None) -> str:
     now = now or datetime.now(UTC)
     today = now.date()
@@ -168,6 +201,7 @@ def daily_checks(session: Session, now: datetime | None = None) -> str:
         check_backup_configured(session),
         check_secret_key(session),
         check_savings_opportunities(session),
+        check_cashflow(session, today),
     )
     pruned = prune_history(session, now)
     session.commit()

@@ -764,3 +764,23 @@ details.card summary {
 .account-form .kv {
   margin-bottom: 1rem;
 }
+
+/* Sprint 7 – Cashflowvoorspelling */
+.alert-warning {
+  background: #fdf3e1;
+}
+
+.forecast-warnings {
+  list-style: none;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.horizon-select select {
+  min-width: 8rem;
+}
+
+.threshold-input {
+  max-width: 9rem;
+}

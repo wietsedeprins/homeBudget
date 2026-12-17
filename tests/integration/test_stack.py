@@ -198,6 +198,20 @@ def test_accounts_scope_and_savings(web: Http) -> None:
     assert report["scope_label"] == "Alle rekeningen" and report["method"]
 
 
+def test_cashflow_forecast(web: Http) -> None:
+    account = web.api("GET", "/accounts")[0]
+    changed = web.api("PATCH", f"/accounts/{account['id']}", {"low_balance_threshold": "150.00"})
+    assert changed["low_balance_threshold"] == "150.00"
+    status, _, raw = web.request("GET", f"{FRONTEND}/api/backend/forecast/cashflow?days=30")
+    assert status == 200
+    no_full_iban(raw)
+    report = json.loads(raw)
+    assert report["horizon_days"] == 30 and report["method"]
+    # Het fictieve bestand bevat geen saldi: de rekening wordt gemeld, niet stil weggelaten.
+    assert report["skipped"] and report["start_date"] is None
+    web.api("PATCH", f"/accounts/{account['id']}", {"low_balance_threshold": None})
+
+
 def test_mcp_token_api_and_server() -> None:
     out = compose("exec", "-T", "backend", "python", "-m", "app.cli", "create-token", "it")
     token = next(line for line in out.splitlines() if line.startswith("fos_"))
@@ -227,7 +241,7 @@ def test_mcp_token_api_and_server() -> None:
     )
     assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()[-500:]
     smoke = json.loads(result.stdout)
-    assert len(smoke["tools"]) == 10
+    assert len(smoke["tools"]) == 11
     assert all(t["ok"] and t["readOnly"] and t["hasMeta"] for t in smoke["tools"]), smoke
     assert smoke["prompts"] == ["maandrapport"]
     assert token not in result.stderr.decode()

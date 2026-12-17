@@ -42,6 +42,8 @@ class Account(Base):
     ``kind`` groepeert rekeningen (zicht, spaar, gezamenlijk, andere). Een verborgen rekening
     (``is_hidden``) telt niet mee in overzichten, budgetten, inzichten, besparingen en de
     MCP-tools; haar verrichtingen blijven bewaard en zichtbaar bij Transacties.
+    ``low_balance_threshold``: de cashflowvoorspelling waarschuwt wanneer het verwachte saldo
+    daaronder zakt (leeg = € 0).
     """
 
     __tablename__ = "accounts"
@@ -57,6 +59,7 @@ class Account(Base):
     currency: Mapped[str] = mapped_column(String(3))
     kind: Mapped[str] = mapped_column(String(10), server_default="checking")
     is_hidden: Mapped[bool] = mapped_column(server_default=text("false"))
+    low_balance_threshold: Mapped[Money | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     bank_connection: Mapped[BankConnection] = relationship()
