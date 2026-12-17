@@ -1,0 +1,46 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+
+from app.db.session import get_session
+from app.main import create_app
+
+
+def test_liveness(client: TestClient) -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "financeos-backend"
+
+
+def test_readiness_reports_unavailable_without_database() -> None:
+    class BrokenSession:
+        def execute(self, *_args, **_kwargs):
+            raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: BrokenSession()
+    with TestClient(app) as c:
+        response = c.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "unavailable",
+        "database": "unavailable",
+        "migration_revision": None,
+    }
+
+
+@pytest.mark.db
+@pytest.mark.usefixtures("database")
+def test_readiness_with_database(client: TestClient) -> None:
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok", "migration_revision": "0001"}
+
+
+def test_no_payment_or_transfer_routes() -> None:
+    """Read-only principe: er mogen geen betaal- of overschrijvingsroutes bestaan."""
+    paths = [getattr(route, "path", "").lower() for route in create_app().routes]
+    forbidden = ("payment", "transfer", "betaling", "overschrijving")
+    assert not [p for p in paths if any(word in p for word in forbidden)]
