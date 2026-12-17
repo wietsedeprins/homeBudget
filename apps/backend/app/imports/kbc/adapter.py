@@ -56,6 +56,33 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
 REQUIRED_FIELDS = ("account_iban", "booking_date", "currency", "description")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _IBAN = re.compile(r"^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$")
+_BIC = re.compile(r"^([A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?)?$")
+_STRUCTURED = re.compile(r"^[\d+/*\s]*$")
+
+# Vrije tekstvelden waarin een puntkomma zonder aanhalingstekens kan staan (bv. in een
+# omschrijving of mededeling). Daarin mogen extra cellen terug samengevoegd worden.
+TEXT_COLUMNS = (
+    "rubrieknaam",
+    "naam",
+    "omschrijving",
+    "naam tegenpartij",
+    "adres tegenpartij",
+    "vrije mededeling",
+    "nom de la rubrique",
+    "nom",
+    "description",
+    "nom contrepartie",
+    "adresse contrepartie",
+    "communication libre",
+    "heading name",
+    "name",
+    "counterparty name",
+    "counterparty address",
+    "free communication",
+)
+BIC_HEADERS = ("bic tegenpartij", "bic contrepartie", "counterparty bic", "bic")
+# Meer extra cellen dan dit is geen puntkomma in een tekst maar bv. twee rijen op één regel.
+MAX_MERGED_CELLS = 3
 
 
 def decode(data: bytes) -> str:
@@ -168,15 +195,28 @@ class KbcCsvAdapter:
         if len(row) <= max(columns[f] for f in needed):
             result.errors.append(ImportIssue("onvolledige rij", row=row_number))
             return None
-        if any(extra.strip() for extra in row[len(headers) :]):
-            # Bv. twee rijen op één regel door een ontbrekend regeleinde: nooit stil inlezen.
-            result.errors.append(
-                ImportIssue(
-                    "rij heeft meer kolommen dan de koptekst (ontbrekend regeleinde?)",
-                    row=row_number,
+        if len(row) > len(headers):
+            repaired = _repair_row(row, headers, columns)
+            if repaired is None:
+                # Bv. twee rijen op één regel door een ontbrekend regeleinde: nooit stil inlezen.
+                extra = len(row) - len(headers)
+                result.errors.append(
+                    ImportIssue(
+                        f"rij heeft {extra} kolom(men) meer dan de koptekst (ontbrekend "
+                        "regeleinde of puntkomma in een tekst die niet eenduidig te herstellen is)",
+                        row=row_number,
+                    )
                 )
-            )
-            return None
+                return None
+            row, merged_column = repaired
+            if merged_column is not None:
+                result.warnings.append(
+                    ImportIssue(
+                        "puntkomma in de tekst: kolom samengevoegd tot één veld",
+                        row=row_number,
+                        column=headers[merged_column].strip(),
+                    )
+                )
 
         errors_before = len(result.errors)
 
@@ -242,6 +282,80 @@ class KbcCsvAdapter:
             free_message=clean_text(cell("free_message")),
             external_transaction_id=clean_text(cell("external_transaction_id")),
         )
+
+
+def _typed_cells_valid(row: list[str], headers: list[str], columns: dict[str, int]) -> bool:
+    """Kloppen alle kolommen met een vast formaat (rekeningnummer, munt, datums, bedragen,
+    BIC, gestructureerde mededeling)? Gebruikt om een rij met een losse puntkomma te herstellen."""
+
+    def cell(field_name: str) -> str:
+        idx = columns.get(field_name)
+        return row[idx].strip() if idx is not None and idx < len(row) else ""
+
+    if not _IBAN.match(re.sub(r"\s+", "", cell("account_iban")).upper()):
+        return False
+    if not _CURRENCY.match(cell("currency").upper()):
+        return False
+    try:
+        parse_date(cell("booking_date"))
+        if cell("value_date"):
+            parse_date(cell("value_date"))
+        for field_name in ("amount", "balance", "credit", "debit"):
+            if cell(field_name):
+                parse_amount(cell(field_name))
+    except ValueParseError:
+        return False
+    if "amount" in columns and not cell("amount"):
+        return False
+    if not _STRUCTURED.match(cell("structured_reference")):
+        return False
+    for idx, header in enumerate(headers):
+        if normalize_header(header) in BIC_HEADERS and idx < len(row):
+            if not _BIC.match(re.sub(r"\s+", "", row[idx]).upper()):
+                return False
+    return True
+
+
+def _repair_row(
+    row: list[str], headers: list[str], columns: dict[str, int]
+) -> tuple[list[str], int | None] | None:
+    """Rij met meer cellen dan de koptekst herstellen, of ``None`` (fout).
+
+    1. Enkel lege cellen achteraan (extra ";") en de rij klopt: die cellen weglaten.
+    2. Anders een puntkomma zonder aanhalingstekens in een tekstveld: elke tekstkolom proberen
+       als plaats van de puntkomma(s). Enkel als precies één keuze alle vaste kolommen geldig
+       maakt (of alle geldige keuzes dezelfde bewaarde velden geven), wordt de rij hersteld,
+       met het nummer van die kolom. Nooit gokken.
+    """
+    trailing = 0
+    while trailing < len(row) - len(headers) and not row[-1 - trailing].strip():
+        trailing += 1
+    if trailing == len(row) - len(headers):
+        trimmed = row[: len(headers)]
+        if _typed_cells_valid(trimmed, headers, columns):
+            return trimmed, None
+
+    stored = [columns[f] for f in COLUMN_ALIASES if f in columns]
+    options: dict[tuple[str, ...], tuple[list[str], int]] = {}
+    for trim in range(trailing + 1):
+        candidate = row[: len(row) - trim]
+        extra = len(candidate) - len(headers)
+        if not 0 < extra <= MAX_MERGED_CELLS:
+            continue
+        for idx, header in enumerate(headers):
+            if normalize_header(header) not in TEXT_COLUMNS:
+                continue
+            merged = [
+                *candidate[:idx],
+                ";".join(candidate[idx : idx + extra + 1]),
+                *candidate[idx + extra + 1 :],
+            ]
+            if _typed_cells_valid(merged, headers, columns):
+                key = tuple(merged[i].strip() for i in stored)
+                options.setdefault(key, (merged, idx))
+    if len(options) != 1:
+        return None
+    return next(iter(options.values()))
 
 
 def check_running_balances(transactions: list[NormalizedTransaction]) -> list[ImportIssue]:

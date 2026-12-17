@@ -170,8 +170,11 @@ Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_
 - MCP-tool `get_household_summary` geeft enkel namen van gezinsleden en aggregaten, geen
   rekeningnummers of verrichtingen; Claude krijgt de instructie neutraal te blijven en geen
   betalingen of overschrijvingen voor te stellen.
-- CSV-import: een rij met meer gevulde kolommen dan de koptekst (bv. twee rijen aan elkaar
-  door een ontbrekend regeleinde) is een fout in plaats van stil afgekapt te worden.
+- CSV-import: een rij met meer gevulde kolommen dan de koptekst wordt nooit stil afgekapt.
+  Een puntkomma zonder aanhalingstekens in één tekstveld (omschrijving, naam, mededeling) wordt
+  hersteld als precies één plaats alle vaste kolommen (rekeningnummer, munt, datums, bedragen,
+  BIC, gestructureerde mededeling) geldig maakt, met een waarschuwing per rij (zonder inhoud).
+  Twijfel of meer dan 3 extra kolommen (bv. twee rijen aan elkaar) blijft een fout.
 
 ## Sleutels en wachtwoordzinnen
 
