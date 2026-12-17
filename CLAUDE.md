@@ -91,7 +91,7 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** Sprint 3 afgerond. Volgende: Sprint 4 (Claude MCP).
+**Huidige status:** Sprint 4 afgerond. Volgende: Sprint 5 (Automatisering & Security).
 
 ## Commando's
 
@@ -107,6 +107,9 @@ cd apps/backend && uv sync
 uv run pytest                        # db-tests gebruiken automatisch database <POSTGRES_DB>_test
 uv run alembic revision --autogenerate -m "beschrijving"   # nieuwe migratie
 uv run alembic upgrade head
+
+# MCP-server (Claude)
+./scripts/mcp-setup.sh               # bouwt apps/mcp-server + token in ~/.financeos/mcp-token
 
 # Frontend lokaal
 cd apps/frontend && npm ci
@@ -134,3 +137,9 @@ npm run dev | npm test | npm run typecheck | npm run build
 - Frontend praat met de backend via `/api/backend/*` (`lib/proxy.ts`), nooit rechtstreeks met poort 8000.
   Grafieken: `toChartValue()` enkel voor afmetingen; tonen altijd met `formatAmount()`.
 - Pagina's in `features/<naam>/`, met een injecteerbare `api`-prop voor tests en fictieve data uit `tests/fixtures.ts`.
+- Route-bewakingstests gebruiken `tests/routes.py` (`api_routes()`); `app.routes` toont ingesloten
+  routers in FastAPI 0.168 niet meer als losse routes.
+- MCP: de backend-router `/mcp` is uitsluitend `GET` met `require_mcp_token` en geeft geminimaliseerde
+  data + `meta`. Een nieuwe tool = endpoint in `app/api/mcp.py` + entry in de allowlist
+  `apps/mcp-server/src/tools/definitions.ts` (+ `ALLOWED_PATHS` in `src/services/api.ts`) + tests.
+- MCP-server: `cd apps/mcp-server && npm ci && npm test && npm run build`; logt enkel naar stderr.

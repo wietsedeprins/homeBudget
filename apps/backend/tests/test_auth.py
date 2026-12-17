@@ -1,16 +1,16 @@
 """Authenticatie van de webinterface."""
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import SESSION_COOKIE, require_user
+from app.api.deps import SESSION_COOKIE, require_mcp_token, require_user
 from app.cli import main as cli_main
 from app.core.passwords import hash_password, token_hash, verify_password
 from app.main import create_app
 from app.models import AuditLog, User, UserSession
+from tests.routes import api_routes
 
 PASSWORD = "correct-horse-battery"
 CREDS = {"username": "wietse", "password": PASSWORD}
@@ -26,14 +26,16 @@ def test_password_hash_roundtrip() -> None:
 
 
 def test_all_data_routes_require_login() -> None:
-    public = {"/health", "/health/ready"}
-    for route in create_app().routes:
-        if not isinstance(route, APIRoute) or route.path in public:
+    routes = list(api_routes(create_app()))
+    assert len(routes) >= 40, "routes niet gevonden: de controle zou niets testen"
+    for route in routes:
+        if route.path.startswith(("/health", "/auth")):
             continue
-        if route.path.startswith("/auth"):
+        if route.path.startswith("/mcp"):
+            assert require_mcp_token in route.dependency_calls, route.path
+            assert route.methods == {"GET"}, route.path
             continue
-        deps = [d.call for d in route.dependant.dependencies]
-        assert require_user in deps, route.path
+        assert require_user in route.dependency_calls, route.path
 
 
 @pytest.mark.db

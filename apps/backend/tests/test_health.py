@@ -6,6 +6,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.db.session import get_session
 from app.main import create_app
+from tests.routes import api_routes
 
 
 def test_liveness(anon_client: TestClient) -> None:
@@ -44,6 +45,7 @@ def test_readiness_with_database(anon_client: TestClient, alembic_config: Config
 
 def test_no_payment_or_transfer_routes() -> None:
     """Read-only principe: er mogen geen betaal- of overschrijvingsroutes bestaan."""
-    paths = [getattr(route, "path", "").lower() for route in create_app().routes]
-    forbidden = ("payment", "transfer", "betaling", "overschrijving")
+    paths = [r.path.lower() for r in api_routes(create_app())]
+    assert len(paths) >= 40, "routes niet gevonden: de controle zou niets testen"
+    forbidden = ("payment", "transfer", "betaling", "overschrijving", "pay")
     assert not [p for p in paths if any(word in p for word in forbidden)]

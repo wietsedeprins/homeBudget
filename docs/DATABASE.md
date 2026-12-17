@@ -9,6 +9,9 @@ PostgreSQL, beheerd via SQLAlchemy-modellen (`apps/backend/app/models/`) en Alem
 |---|---|
 | 0001 | Baseline (leeg) |
 | 0002 | `bank_connections`, `accounts`, `imports`, `transactions`, `audit_logs` |
+| 0003 | Finance Engine: categorieën, regels, terugkerende betalingen, budgetten, spaardoelen |
+| 0004 | `users`, `user_sessions` (webinterface) |
+| 0005 | `api_tokens` (MCP-toegang) |
 
 ## Tabellen (geïmplementeerd)
 
@@ -90,9 +93,15 @@ laatst bekend saldo van die rekening) of `manual_amount`.
 `user_id` (CASCADE), `token_hash` (SHA-256 van het sessietoken, uniek), `created_at`,
 `expires_at`. Verlopen sessies worden opgeruimd bij een nieuwe aanmelding.
 
-## Gepland
+## Claude MCP (Sprint 4, migratie 0005)
 
-`ai_insights` (Sprint 4).
+### api_tokens
+`name` (uniek), `token_hash` (SHA-256 van het token, uniek; nooit het token zelf), `prefix`
+(eerste tekens, ter herkenning in `list-tokens` en logs), `created_at`, `last_used_at`,
+`revoked_at`. Een ingetrokken token met dezelfde naam wordt vervangen bij `create-token`.
+
+Inzichten (`ai_insights` uit het ontwerp) worden niet opgeslagen maar bij elke oproep uit de
+actuele cijfers berekend (`app/analytics/insights.py`), zodat ze nooit verouderd zijn.
 
 ## Regels
 

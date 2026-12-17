@@ -63,24 +63,76 @@ Importeren wijzigt enkel de lokale database; er is geen enkele schrijfactie rich
 
 Er bestaan geen betaal- of overschrijvingsendpoints; een test bewaakt dit.
 
-## Geplande MCP-tools (read-only)
+## MCP-API (`/mcp/*`, Sprint 4)
 
-| Tool | Functie |
+Aparte, **uitsluitend lezende** router voor de MCP-server. Authenticatie met een API-token
+(`Authorization: Bearer fos_…`), niet met de sessiecookie; het token geeft geen toegang tot
+andere routes en omgekeerd. Elke route is `GET`.
+
+Elk antwoord bevat `meta`: bronvermelding ("laatst geïmporteerd, geen live saldo"), de periode,
+eerste/laatste verrichtingsdatum, tijdstip van de laatste import en `generated_at`.
+
+| Pad | Parameters | Inhoud |
+|---|---|---|
+| `/mcp/balances` | – | Saldo per rekening (gemaskeerd nummer), totaal per munt |
+| `/mcp/transactions` | `date_from`, `date_to` (standaard 30 dagen tot de laatste verrichting), `category` (naam of "Zonder categorie"), `q` (2–60 tekens), `direction` (`in`/`out`), `order` (`date`/`amount`), `limit` (1–100, standaard 25) | Geminimaliseerde verrichtingen + `total_matching`, `income_total`, `expense_total` (in SQL) |
+| `/mcp/summary/monthly` | `month` (JJJJ-MM) | Maandresultaat, per categorie, vorige maand, `partial_month` |
+| `/mcp/spending/categories` | `month`, `months` (1–12) | Uitgaven per categorie over de periode, aandeel en maandgemiddelde |
+| `/mcp/recurring` | – | Vaste betalingen/inkomsten, maandequivalent, prijswijzigingen |
+| `/mcp/budgets` | `month` | Budgetten: besteed, resterend, status |
+| `/mcp/savings` | – | Spaardoelen en benodigd bedrag per maand |
+| `/mcp/insights` | `month` | Vooraf berekende inzichten (zie hieronder) |
+| `/mcp/report/monthly` | `month` | Alles voor een maandrapport + schrijfinstructies |
+
+**Dataminimalisatie:** geen tegenrekeningnummers, geen vrije mededelingen, cijferreeksen van 6+
+cijfers (kaart-, klant-, referentienummers) worden `…`, omschrijvingen max. 80 tekens, max.
+100 verrichtingen per oproep.
+
+**Inzichten** (`app/analytics/insights.py`, live berekend): negatief maandresultaat, uitgaven
+>115 % van het gemiddelde van de vorige (max. 3) maanden, categorie ≥ € 25 én ≥ 20 % hoger/lager
+dan vorige maand, budget overschreden/bijna op, prijswijziging van een vaste betaling,
+niet-gecategoriseerde verrichtingen.
+
+## MCP-tools (`apps/mcp-server`)
+
+TypeScript-server (stdio) met een vaste allowlist; elke tool roept exact één `/mcp`-pad aan.
+
+| Tool | Backend |
 |---|---|
-| get_accounts | Overzicht van gekoppelde rekeningen |
-| get_balances | Laatst bekende geïmporteerde saldi |
-| get_transactions | Transacties binnen een periode of filter |
-| get_monthly_summary | Maandelijkse inkomsten, uitgaven, nettoresultaat |
-| get_spending_by_category | Uitgaven per categorie |
-| get_recurring_payments | Vermoedelijke vaste betalingen |
-| get_budget_status | Budgetten en benutting |
-| get_savings_progress | Voortgang spaardoelen |
-| get_financial_insights | Vooraf berekende inzichten |
-| generate_monthly_report | Maandrapport op basis van gecontroleerde cijfers |
+| get_balances | `/mcp/balances` |
+| get_transactions | `/mcp/transactions` |
+| get_monthly_summary | `/mcp/summary/monthly` |
+| get_spending_by_category | `/mcp/spending/categories` |
+| get_recurring_payments | `/mcp/recurring` |
+| get_budget_status | `/mcp/budgets` |
+| get_savings_progress | `/mcp/savings` |
+| get_financial_insights | `/mcp/insights` |
+| generate_monthly_report | `/mcp/report/monthly` |
 
-Geen algemene SQL-tool, geen write-tools, geen willekeurige API-proxy.
+Prompt: `maandrapport` (optioneel `month`). Alle tools zijn gemarkeerd als `readOnlyHint`,
+niet-destructief en idempotent. Geen algemene SQL-tool, geen write-tools, geen willekeurige
+API-proxy. (`get_accounts` uit het ontwerp is opgenomen in `get_balances`.)
 
-## Voorbeeld `.mcp.json` (Sprint 4)
+Configuratie (environment):
+
+| Variabele | Standaard | |
+|---|---|---|
+| `FINANCEOS_API_URL` | `http://127.0.0.1:8000` | http enkel voor localhost, anders https |
+| `FINANCEOS_API_TOKEN` | – | Token; anders uit het tokenbestand |
+| `FINANCEOS_API_TOKEN_FILE` | `~/.financeos/mcp-token` | Moet rechten 600 hebben |
+| `FINANCEOS_API_TIMEOUT_MS` | `15000` | |
+
+### Installatie
+
+```bash
+docker compose up -d
+./scripts/mcp-setup.sh            # bouwt de server, maakt token 'claude', schrijft ~/.financeos/mcp-token
+```
+
+Tokens beheren: `docker compose exec backend python -m app.cli list-tokens | revoke-token <naam> | create-token <naam>`.
+
+**Claude Code:** `.mcp.json` in de root van de repository (wordt bij de eerste start ter
+goedkeuring aangeboden):
 
 ```json
 {
@@ -89,6 +141,20 @@ Geen algemene SQL-tool, geen write-tools, geen willekeurige API-proxy.
       "command": "node",
       "args": ["apps/mcp-server/dist/index.js"],
       "env": { "FINANCEOS_API_URL": "http://127.0.0.1:8000" }
+    }
+  }
+}
+```
+
+**Claude Desktop:** `~/Library/Application Support/Claude/claude_desktop_config.json`, met een
+absoluut pad:
+
+```json
+{
+  "mcpServers": {
+    "financeos": {
+      "command": "node",
+      "args": ["/pad/naar/homeBudget/apps/mcp-server/dist/index.js"]
     }
   }
 }

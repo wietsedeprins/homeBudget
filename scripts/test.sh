@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Voert alle tests uit: backend (pytest + ruff) en frontend (Vitest + typecheck).
+# Voert alle tests uit: backend (pytest + ruff), frontend en MCP-server (Vitest + typecheck).
 # Databasetests gebruiken de PostgreSQL uit docker compose (poort uit POSTGRES_HOST_PORT, standaard 5432).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,6 +23,14 @@ echo "==> Frontend"
   cd "$ROOT/apps/frontend"
   npm run typecheck
   npm test
+)
+
+echo "==> MCP-server"
+(
+  cd "$ROOT/apps/mcp-server"
+  npm run typecheck
+  npm test
+  npm run build
 )
 
 echo "Alle tests geslaagd."

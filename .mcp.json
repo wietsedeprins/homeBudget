@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "financeos": {
+      "command": "node",
+      "args": ["apps/mcp-server/dist/index.js"],
+      "env": {
+        "FINANCEOS_API_URL": "http://127.0.0.1:8000"
+      }
+    }
+  }
+}
