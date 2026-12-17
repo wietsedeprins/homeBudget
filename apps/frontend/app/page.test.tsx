@@ -6,6 +6,12 @@ vi.mock("@/lib/api", () => ({
   fetchAccounts: () => Promise.resolve([]),
   fetchImports: () => Promise.resolve([]),
   fetchMonthlySummary: () => Promise.reject(new Error("geen data")),
+  fetchSeries: () => Promise.reject(new Error("geen data")),
+  fetchCategories: () => Promise.resolve([]),
+  fetchRecurring: () => Promise.resolve([]),
+  fetchSavingsGoals: () => Promise.resolve([]),
+  fetchTransactions: () => Promise.resolve({ items: [], total: 0, limit: 8, offset: 0 }),
+  fetchBudgetStatus: () => Promise.resolve([]),
 }));
 
 import OverviewPage from "./page";

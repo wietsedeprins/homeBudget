@@ -7,10 +7,11 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Overzicht" },
-  { href: "/transacties", label: "Transacties", plannedSprint: 3 },
-  { href: "/budgetten", label: "Budgetten", plannedSprint: 3 },
-  { href: "/abonnementen", label: "Abonnementen", plannedSprint: 3 },
-  { href: "/spaardoelen", label: "Spaardoelen", plannedSprint: 3 },
+  { href: "/transacties", label: "Transacties" },
+  { href: "/budgetten", label: "Budgetten" },
+  { href: "/abonnementen", label: "Abonnementen" },
+  { href: "/spaardoelen", label: "Spaardoelen" },
+  { href: "/categorieen", label: "Categorieën" },
   { href: "/import", label: "Import" },
   { href: "/instellingen", label: "Instellingen", plannedSprint: 5 },
 ];

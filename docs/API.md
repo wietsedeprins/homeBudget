@@ -15,6 +15,27 @@ De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/doc
 | GET | `/accounts` | Rekeningen met gemaskeerd nummer, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
 | GET | `/transactions` | Filters: `account_id`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
 
+### Authenticatie (Sprint 3)
+
+Alle endpoints behalve `/health*` en `/auth/*` vereisen een sessiecookie (`financeos_session`);
+zonder geldige sessie antwoorden ze `401`.
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/auth/status` | `{setup_required, authenticated, username}` |
+| POST | `/auth/setup` | `{username, password}`: eerste gebruiker (enkel als er nog geen is, anders `409`); wachtwoord ≥ 12 tekens (`422`) |
+| POST | `/auth/login` | `{username, password}`: zet de sessiecookie; `401` bij fout, `429` na 5 fouten (1 minuut) |
+| POST | `/auth/logout` | Beëindigt de sessie (`204`) |
+
+De webinterface roept de API aan via de frontend: `http://127.0.0.1:3000/api/backend/<pad>`.
+Met curl rechtstreeks op de backend:
+
+```bash
+curl -c /tmp/fos.cookies -H 'Content-Type: application/json' \
+  -d '{"username":"<naam>","password":"<wachtwoord>"}' http://127.0.0.1:8000/auth/login
+curl -b /tmp/fos.cookies http://127.0.0.1:8000/summary/monthly
+```
+
 ### Finance Engine (Sprint 2)
 
 | Methode | Pad | Beschrijving |

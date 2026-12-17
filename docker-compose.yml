@@ -28,6 +28,8 @@ services:
       FINANCEOS_ENV: ${FINANCEOS_ENV:-development}
       FINANCEOS_SECRET_KEY: ${FINANCEOS_SECRET_KEY:?Zet FINANCEOS_SECRET_KEY in .env (zie .env.example)}
       FINANCEOS_IMPORT_DIR: /data/imports
+      FINANCEOS_SESSION_HOURS: ${FINANCEOS_SESSION_HOURS:-12}
+      FINANCEOS_COOKIE_SECURE: ${FINANCEOS_COOKIE_SECURE:-false}
       FINANCEOS_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       POSTGRES_DB: ${POSTGRES_DB:-financeos}
       POSTGRES_USER: ${POSTGRES_USER:-financeos}
@@ -46,9 +48,10 @@ services:
     build:
       context: ./apps/frontend
       dockerfile: ../../infrastructure/docker/frontend/Dockerfile
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
     restart: unless-stopped
+    environment:
+      # De browser praat enkel met de frontend; die stuurt /api/backend/* door naar de backend.
+      FINANCEOS_BACKEND_URL: http://backend:8000
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

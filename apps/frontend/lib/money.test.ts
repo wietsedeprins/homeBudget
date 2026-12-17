@@ -34,3 +34,38 @@ describe("money", () => {
     expect(formatMonth("2027-03")).toBe("maart 2027");
   });
 });
+
+import {
+  formatMonthShort,
+  formatPercent,
+  parseAmountInput,
+  shiftMonth,
+  toChartValue,
+} from "./money";
+
+describe("hulpfuncties Sprint 3", () => {
+  it("parseAmountInput aanvaardt Belgische en punt-notatie", () => {
+    expect(parseAmountInput("350")).toBe("350.00");
+    expect(parseAmountInput("12,5")).toBe("12.50");
+    expect(parseAmountInput("1.234,56")).toBe("1234.56");
+    expect(parseAmountInput("€ 10.5")).toBe("10.50");
+    expect(parseAmountInput("2.500")).toBe("2500.00");
+    expect(parseAmountInput("1.250.000")).toBe("1250000.00");
+    expect(parseAmountInput("1,234")).toBeNull();
+    expect(parseAmountInput("-5")).toBeNull();
+    expect(parseAmountInput("abc")).toBeNull();
+  });
+
+  it("maanden verschuiven over jaargrenzen", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-05", -17)).toBe("2024-12");
+  });
+
+  it("formatteert percentages, korte maanden en grafiekwaarden", () => {
+    expect(formatPercent("80.5")).toBe("80,5 %");
+    expect(formatPercent("100.0")).toBe("100 %");
+    expect(formatMonthShort("2026-03-01")).toBe("mrt '26");
+    expect(toChartValue("-1187.84")).toBe(-1187.84);
+  });
+});

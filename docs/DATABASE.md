@@ -81,9 +81,18 @@ uniek per (categorie, startmaand). Voor een maand geldt het jongste budget dat d
 `name`, `target_amount` > 0, `currency`, `target_date`, optioneel `account_id` (voortgang =
 laatst bekend saldo van die rekening) of `manual_amount`.
 
+## Webinterface (Sprint 3, migratie 0004)
+
+### users
+`username` (uniek), `password_hash` (scrypt, nooit het wachtwoord), `created_at`, `last_login_at`.
+
+### user_sessions
+`user_id` (CASCADE), `token_hash` (SHA-256 van het sessietoken, uniek), `created_at`,
+`expires_at`. Verlopen sessies worden opgeruimd bij een nieuwe aanmelding.
+
 ## Gepland
 
-`users` (authenticatie), `ai_insights` (Sprint 4).
+`ai_insights` (Sprint 4).
 
 ## Regels
 

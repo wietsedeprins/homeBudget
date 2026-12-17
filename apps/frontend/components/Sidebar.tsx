@@ -1,8 +1,14 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { NAV_ITEMS } from "@/lib/navigation";
 
-export function Sidebar() {
+type Props = { username?: string | null; onLogout?: () => void };
+
+export function Sidebar({ username, onLogout }: Props) {
+  const pathname = usePathname();
   return (
     <nav className="sidebar" aria-label="Hoofdnavigatie">
       <div className="brand">
@@ -12,7 +18,12 @@ export function Sidebar() {
         {NAV_ITEMS.map((item) =>
           item.plannedSprint === undefined ? (
             <li key={item.href}>
-              <Link href={item.href}>{item.label}</Link>
+              <Link
+                href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
+              >
+                {item.label}
+              </Link>
             </li>
           ) : (
             <li key={item.href}>
@@ -24,6 +35,14 @@ export function Sidebar() {
           ),
         )}
       </ul>
+      {username && onLogout ? (
+        <div className="sidebar-user">
+          <span>{username}</span>
+          <button type="button" className="link-button" onClick={onLogout}>
+            Afmelden
+          </button>
+        </div>
+      ) : null}
     </nav>
   );
 }

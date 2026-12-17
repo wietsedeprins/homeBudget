@@ -4,9 +4,9 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: Sprint 2 (Finance Engine) afgerond: automatische categorisatie met regels,
-> terugkerende betalingen, maandoverzichten, budgetten en spaardoelen bovenop de KBC-import
-> uit Sprint 1. De beheerschermen volgen in Sprint 3.
+> Status: Sprint 3 (Dashboard) afgerond: webinterface met aanmelden, overzicht met grafieken,
+> transacties met filters, budgetten, abonnementen, spaardoelen en categoriebeheer, bovenop de
+> rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
 
 ## Principes
 
@@ -49,6 +49,14 @@ docker compose ps           # alle services "healthy"
 
 Migraties draaien automatisch bij het starten van de backend.
 
+**Eerste keer aanmelden:** open http://127.0.0.1:3000 en maak een lokaal FinanceOS-account aan
+(gebruikersnaam + wachtwoord van minstens 12 tekens; dit is niet je KBC-login). Wachtwoord
+vergeten of een gebruiker aanmaken vanaf de terminal:
+
+```bash
+docker compose exec backend python -m app.cli set-password <gebruikersnaam>
+```
+
 ## KBC-verrichtingen importeren
 
 1. Exporteer je verrichtingen in KBC Touch als CSV.
@@ -75,5 +83,7 @@ Stoppen: `docker compose down` (data blijft bewaard in het volume `db-data`;
 
 Screenshots met **fictieve** testdata:
 
-![Overzicht](docs/screenshots/sprint2-overzicht.png)
+![Overzicht](docs/screenshots/sprint3-overzicht.png)
+![Transacties](docs/screenshots/sprint3-transacties.png)
+![Budgetten](docs/screenshots/sprint3-budgetten.png)
 ![Import](docs/screenshots/sprint1-import.png)

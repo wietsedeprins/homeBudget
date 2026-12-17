@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     # Niet wijzigen na de eerste import: bestaande rekeningen worden dan niet meer herkend.
     financeos_secret_key: SecretStr = SecretStr("")
     financeos_max_upload_bytes: int = 10 * 1024 * 1024
+    # Webinterface: sessieduur en of de sessiecookie enkel over HTTPS mag (achter een
+    # TLS-proxy op true zetten; lokaal over http://127.0.0.1 moet dit false blijven).
+    financeos_session_hours: int = 12
+    financeos_cookie_secure: bool = False
 
     postgres_db: str = "financeos"
     postgres_user: str = "financeos"

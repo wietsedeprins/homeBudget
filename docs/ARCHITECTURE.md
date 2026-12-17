@@ -59,6 +59,22 @@ docker-compose.yml
               127.0.0.1:3000
 ```
 
+## Webinterface (Sprint 3)
+
+```
+Browser ──(zelfde oorsprong, cookie HttpOnly/SameSite=Strict)──> Next.js :3000
+   /api/backend/<pad>  ── route handler (lib/proxy.ts) ──> FINANCEOS_BACKEND_URL (backend:8000)
+```
+
+- `components/AuthGate.tsx` toont eerst het aanmaak- of aanmeldscherm (`/auth/status`); een `401`
+  van eender welk verzoek toont opnieuw de login.
+- Pagina's: Overzicht (kaarten, grafiek inkomsten/uitgaven, uitgaven per categorie, budgetten,
+  terugkerende betalingen, recente verrichtingen, spaardoelen), Transacties (filters, paginering,
+  categorie wijzigen met optionele regel), Budgetten (per maand), Abonnementen (bevestigen/negeren),
+  Spaardoelen, Categorieën en regels, Import.
+- Bedragen blijven decimale strings; rekenen/formatteren via `lib/money.ts` (BigInt). Enkel voor
+  grafiekafmetingen zet `toChartValue()` om naar een getal; labels gebruiken de originele string.
+
 Backend-package `apps/backend/app/`:
 
 | Map | Inhoud |

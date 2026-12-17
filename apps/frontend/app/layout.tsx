@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import { Sidebar } from "@/components/Sidebar";
+import { AuthGate } from "@/components/AuthGate";
 
 import "./globals.css";
 
@@ -15,10 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="nl-BE">
       <body>
-        <div className="shell">
-          <Sidebar />
-          <main className="content">{children}</main>
-        </div>
+        <AuthGate>{children}</AuthGate>
       </body>
     </html>
   );
