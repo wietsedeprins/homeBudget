@@ -29,9 +29,10 @@ Samenvattingen: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/SECURITY.md`, 
 
 ```
 apps/frontend/      Next.js-app (app/, components/, features/, lib/)
-apps/backend/       FastAPI (api/, models/, schemas/, services/, imports/kbc/, analytics/, tests/)
+apps/backend/       FastAPI; Python-package `app/` met api/, core/, db/, models/, schemas/,
+                    services/, imports/kbc/, analytics/; tests in tests/; migraties in alembic/
 apps/mcp-server/    TypeScript MCP-server (src/tools/, src/services/, tests/)
-infrastructure/     docker/ en database/ (init-scripts e.d.)
+infrastructure/     docker/<service>/Dockerfile en database/
 data/imports/       Lokale CSV-imports – NOOIT committen
 data/backups/       Lokale back-ups – NOOIT committen
 docs/               Architectuur-, database-, security- en API-documentatie
@@ -90,17 +91,32 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** voorbereiding gedaan (structuur, docs, CLAUDE.md). Sprint 0 is nog niet gestart.
+**Huidige status:** Sprint 0 afgerond. Volgende: Sprint 1 (KBC Import).
 
 ## Commando's
 
-Worden ingevuld tijdens Sprint 0. Verwacht:
-
 ```bash
-docker compose up -d --build
+cp .env.example .env                 # eenmalig; zet POSTGRES_PASSWORD
+docker compose up -d --build         # db (5432), backend (8000), frontend (3000), alles op 127.0.0.1
 docker compose ps
-# backend
-cd apps/backend && pytest
-# frontend
-cd apps/frontend && npm test
+./scripts/test.sh                    # ruff + pytest + tsc + vitest (vereist draaiende db)
+
+# Backend lokaal (uv)
+cd apps/backend && uv sync
+uv run pytest                        # db-tests gebruiken automatisch database <POSTGRES_DB>_test
+uv run alembic revision --autogenerate -m "beschrijving"   # nieuwe migratie
+uv run alembic upgrade head
+
+# Frontend lokaal
+cd apps/frontend && npm ci
+npm run dev | npm test | npm run typecheck | npm run build
 ```
+
+## Conventies
+
+- Backend: Python 3.13, dependencies exact gepind in `pyproject.toml` + `uv.lock`; lint/format met ruff.
+- Frontend: Node 22, exacte versies in `package.json` + `package-lock.json`; TypeScript strict.
+- Health: `GET /health` (liveness), `GET /health/ready` (database + migratierevisie), frontend `GET /api/health`.
+- Nieuwe modellen importeren in `app/models/__init__.py` zodat Alembic ze ziet; gebruik `Money` uit `app/models/base.py` voor bedragen.
+- Tests die PostgreSQL nodig hebben krijgen `@pytest.mark.db` en de fixture `database`.
+- UI-teksten in het Nederlands (nl-BE).

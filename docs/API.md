@@ -1,6 +1,16 @@
 # API & MCP-tools
 
-De REST-API wordt vanaf Sprint 0 gedocumenteerd (FastAPI levert ook OpenAPI op `/docs`).
+De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/docs.
+
+## Endpoints
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/health` | Liveness: `{"status":"ok","service":"financeos-backend","version":"…"}` |
+| GET | `/health/ready` | Readiness: database bereikbaar + huidige migratierevisie; `503` als de database onbereikbaar is |
+| GET | `/api/health` (frontend, poort 3000) | Liveness van de Next.js-server |
+
+Er bestaan geen betaal- of overschrijvingsendpoints; een test bewaakt dit.
 
 ## Geplande MCP-tools (read-only)
 

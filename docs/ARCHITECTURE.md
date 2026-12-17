@@ -47,3 +47,30 @@ gedefinieerde, read-only backendendpoints aan. Totalen worden door SQL/Python be
 
 - **Fase A – CSV-import (v1):** download uit KBC Touch → upload/importmap → validatie → normalisatie → deduplicatie → importgeschiedenis.
 - **Fase B – Open Banking (v2):** via erkende AISP, pas na verificatie van KBC-dekking, consentduur, prijs en voorwaarden.
+
+## Implementatie (Sprint 0)
+
+```
+docker-compose.yml
+├── db        postgres:17-alpine, volume db-data, 127.0.0.1:5432
+├── backend   infrastructure/docker/backend/Dockerfile  (python:3.13-slim + uv)
+│             start: alembic upgrade head → uvicorn app.main:app, 127.0.0.1:8000
+└── frontend  infrastructure/docker/frontend/Dockerfile (node:22-alpine, Next.js standalone)
+              127.0.0.1:3000
+```
+
+Backend-package `apps/backend/app/`:
+
+| Map | Inhoud |
+|---|---|
+| `api/` | FastAPI-routers (nu: `health`) |
+| `core/` | Configuratie (`config.py`), maskering van IBAN's (`masking.py`) |
+| `db/` | Engine en sessies |
+| `models/` | SQLAlchemy-modellen; `base.py` met naming conventions en `Money`-type |
+| `schemas/` | Pydantic-schema's voor API-responses |
+| `services/` | Businesslogica (vanaf Sprint 1) |
+| `imports/kbc/` | KBC CSV-adapter (Sprint 1) |
+| `analytics/` | Rekenmotor (Sprint 2) |
+
+Frontend `apps/frontend/`: Next.js App Router (`app/`), componenten in `components/`,
+API-client en navigatie in `lib/`, feature-modules in `features/` (vanaf Sprint 1).

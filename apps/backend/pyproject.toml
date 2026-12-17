@@ -1,0 +1,45 @@
+[project]
+name = "financeos-backend"
+version = "0.1.0"
+description = "FinanceOS backend: KBC-import, rekenmotor en read-only API"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.168.1",
+    "uvicorn[standard]==0.58.0",
+    "sqlalchemy==2.1.10",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.10",
+    "pydantic-settings==2.16.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "httpx2==2.18.1",
+    "ruff==0.17.7",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "db: test heeft een bereikbare PostgreSQL-database nodig",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]

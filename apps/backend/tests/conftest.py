@@ -1,0 +1,79 @@
+"""Gedeelde testfixtures.
+
+Databasetests draaien tegen een aparte testdatabase (standaard ``<POSTGRES_DB>_test``) die
+automatisch wordt aangemaakt. Is PostgreSQL niet bereikbaar, dan worden ``db``-tests
+overgeslagen, tenzij ``FINANCEOS_REQUIRE_DB=1`` (dan falen ze).
+"""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+os.environ["POSTGRES_DB"] = os.environ.get(
+    "POSTGRES_TEST_DB", os.environ.get("POSTGRES_DB", "financeos") + "_test"
+)
+
+from app.core.config import get_settings  # noqa: E402
+from app.db.session import _session_factory, get_engine  # noqa: E402
+from app.main import create_app  # noqa: E402
+
+
+def _clear_caches() -> None:
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    _session_factory.cache_clear()
+
+
+def _ensure_test_database() -> None:
+    settings = get_settings()
+    admin_url = settings.database_url.set(database="postgres")
+    engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as conn:
+            exists = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": settings.postgres_db},
+            ).scalar()
+            if not exists:
+                conn.execute(text(f'CREATE DATABASE "{settings.postgres_db}"'))
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def alembic_config() -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    return cfg
+
+
+@pytest.fixture(scope="session")
+def database(alembic_config: Config) -> Iterator[None]:
+    _clear_caches()
+    try:
+        _ensure_test_database()
+    except OperationalError:
+        if os.environ.get("FINANCEOS_REQUIRE_DB") == "1":
+            raise
+        pytest.skip("PostgreSQL niet bereikbaar (zet FINANCEOS_REQUIRE_DB=1 om te laten falen)")
+
+    from alembic import command
+
+    command.downgrade(alembic_config, "base")
+    command.upgrade(alembic_config, "head")
+    yield
+    get_engine().dispose()
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(create_app()) as c:
+        yield c
