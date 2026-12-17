@@ -7,7 +7,11 @@ import {
   ACCOUNT_KIND_LABELS,
   type Account,
   type AccountKind,
+  type DeleteResult,
+  type HouseholdMember,
+  deleteAccount,
   fetchAccounts,
+  fetchHousehold,
   updateAccount,
 } from "@/lib/api";
 import { formatAmount, formatDate, parseAmountInput } from "@/lib/money";
@@ -16,15 +20,20 @@ import { useLoad } from "@/lib/useLoad";
 export type AccountsApi = {
   accounts: () => Promise<Account[]>;
   update: typeof updateAccount;
+  members: () => Promise<HouseholdMember[]>;
+  remove: (id: number, password: string) => Promise<DeleteResult>;
 };
 
 const DEFAULT_API: AccountsApi = {
   accounts: () => fetchAccounts(),
   update: updateAccount,
+  members: async () => (await fetchHousehold()).members,
+  remove: deleteAccount,
 };
 
 export function AccountsPage({ api = DEFAULT_API }: { api?: AccountsApi }) {
   const list = useLoad(api.accounts);
+  const household = useLoad(api.members);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -43,6 +52,22 @@ export function AccountsPage({ api = DEFAULT_API }: { api?: AccountsApi }) {
     }
   }
 
+  async function remove(account: Account, password: string): Promise<boolean> {
+    setError(null);
+    setSaved(null);
+    try {
+      const result = await api.remove(account.id, password);
+      setSaved(
+        `${account.name ?? account.iban_masked} verwijderd (${result.transactions} verrichtingen).`,
+      );
+      list.reload();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verwijderen mislukt.");
+      return false;
+    }
+  }
+
   const accounts = list.data ?? [];
   return (
     <div className="stack">
@@ -53,8 +78,9 @@ export function AccountsPage({ api = DEFAULT_API }: { api?: AccountsApi }) {
         budgetten, besparingen en wat Claude ziet; de verrichtingen blijven
         bewaard en staan nog bij Transacties. De{" "}
         <strong>waarschuwingsdrempel</strong> bepaalt wanneer de
-        cashflowvoorspelling waarschuwt (leeg = € 0). Dit verandert niets bij de
-        bank.
+        cashflowvoorspelling waarschuwt (leeg = € 0). Met{" "}
+        <strong>gezinslid</strong> bepaal je bij wie de rekening hoort in de
+        gezinsanalyse. Dit verandert niets bij de bank.
       </p>
       <ErrorAlert message={list.error ?? error} />
       {saved ? (
@@ -67,9 +93,11 @@ export function AccountsPage({ api = DEFAULT_API }: { api?: AccountsApi }) {
       ) : null}
       {accounts.map((a) => (
         <AccountRow
-          key={`${a.id}-${a.name}-${a.kind}-${a.is_hidden}-${a.low_balance_threshold}`}
+          key={`${a.id}-${a.name}-${a.kind}-${a.is_hidden}-${a.low_balance_threshold}-${a.owner_member_id}`}
           account={a}
+          members={household.data ?? []}
           onSave={save}
+          onRemove={remove}
         />
       ))}
     </div>
@@ -78,13 +106,17 @@ export function AccountsPage({ api = DEFAULT_API }: { api?: AccountsApi }) {
 
 function AccountRow({
   account,
+  members,
   onSave,
+  onRemove,
 }: {
   account: Account;
+  members: HouseholdMember[];
   onSave: (
     id: number,
     changes: Parameters<typeof updateAccount>[1],
   ) => Promise<void>;
+  onRemove: (account: Account, password: string) => Promise<boolean>;
 }) {
   const [name, setName] = useState(account.name ?? "");
   const [kind, setKind] = useState<AccountKind>(account.kind);
@@ -94,8 +126,12 @@ function AccountRow({
       ? account.low_balance_threshold.replace(".", ",")
       : "",
   );
+  const [owner, setOwner] = useState(account.owner_member_id?.toString() ?? "");
+  const [password, setPassword] = useState("");
   const parsedThreshold = parseThreshold(threshold);
+  const ownerId = kind === "joint" || owner === "" ? null : Number(owner);
   const changed =
+    ownerId !== account.owner_member_id ||
     name.trim() !== (account.name ?? "") ||
     kind !== account.kind ||
     hidden !== account.is_hidden ||
@@ -109,7 +145,13 @@ function AccountRow({
       kind,
       is_hidden: hidden,
       low_balance_threshold: parsedThreshold,
+      owner_member_id: ownerId,
     });
+  }
+
+  async function onDelete(event: FormEvent) {
+    event.preventDefault();
+    if (await onRemove(account, password)) setPassword("");
   }
 
   const label = account.name ?? account.iban_masked;
@@ -165,6 +207,28 @@ function AccountRow({
             </select>
           </label>
           <label>
+            Gezinslid
+            <select
+              value={kind === "joint" ? "" : owner}
+              disabled={kind === "joint" || members.length === 0}
+              title={
+                kind === "joint"
+                  ? "Een gezamenlijke rekening hoort bij het hele gezin."
+                  : undefined
+              }
+              onChange={(e) => setOwner(e.target.value)}
+            >
+              <option value="">
+                {kind === "joint" ? "Hele gezin" : "Niet toegewezen"}
+              </option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Waarschuwen onder (€)
             <input
               className="threshold-input"
@@ -196,6 +260,33 @@ function AccountRow({
           </p>
         ) : null}
       </form>
+      <details className="danger-zone">
+        <summary>Rekening verwijderen</summary>
+        <form
+          className="form-row"
+          aria-label={`Rekening ${label} verwijderen`}
+          onSubmit={(e) => void onDelete(e)}
+        >
+          <p className="muted">
+            Verwijdert deze rekening en al haar {account.transaction_count}{" "}
+            verrichtingen uit FinanceOS (niet bij de bank). Importeer je het
+            bestand later opnieuw, dan komt alles terug. Bevestig met je
+            wachtwoord.
+          </p>
+          <label>
+            Wachtwoord
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="danger" disabled={!password}>
+            Definitief verwijderen
+          </button>
+        </form>
+      </details>
     </section>
   );
 }

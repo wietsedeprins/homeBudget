@@ -212,6 +212,26 @@ def test_cashflow_forecast(web: Http) -> None:
     web.api("PATCH", f"/accounts/{account['id']}", {"low_balance_threshold": None})
 
 
+def test_household_and_export(web: Http) -> None:
+    account = web.api("GET", "/accounts")[0]
+    household = web.api("POST", "/household/members", {"name": "An"}, expect=201)
+    member = household["members"][0]["id"]
+    web.api("PATCH", f"/accounts/{account['id']}", {"owner_member_id": member})
+    overview = web.api("GET", "/household/overview?month=2026-11")
+    an = next(g for g in overview["groups"] if g["label"] == "An")
+    assert an["income"] == "2800.00" and overview["total"]["income"] == "2800.00"
+    split = web.api("GET", "/household/split")
+    assert any("Geen gezamenlijke rekening" in n for n in split["notes"])
+
+    status, headers, raw = web.request(
+        "GET", f"{FRONTEND}/api/backend/data/export/transactions?date_from=2026-11-01"
+    )
+    assert status == 200 and "attachment" in headers["content-disposition"]
+    assert raw.startswith("\ufeff".encode()) and b"LOON NOVEMBER" in raw
+    no_full_iban(raw)
+    assert raw.decode("utf-8-sig").count("\n") == len(ROWS) + 1  # kop + alle verrichtingen
+
+
 def test_mcp_token_api_and_server() -> None:
     out = compose("exec", "-T", "backend", "python", "-m", "app.cli", "create-token", "it")
     token = next(line for line in out.splitlines() if line.startswith("fos_"))
@@ -241,7 +261,7 @@ def test_mcp_token_api_and_server() -> None:
     )
     assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()[-500:]
     smoke = json.loads(result.stdout)
-    assert len(smoke["tools"]) == 11
+    assert len(smoke["tools"]) == 12
     assert all(t["ok"] and t["readOnly"] and t["hasMeta"] for t in smoke["tools"]), smoke
     assert smoke["prompts"] == ["maandrapport"]
     assert token not in result.stderr.decode()
@@ -286,3 +306,12 @@ def test_scheduler_runs_maintenance(web: Http) -> None:
             break
         time.sleep(5)
     assert {"daily_checks", "monthly_report"} <= jobs, jobs
+
+
+def test_wipe_requires_password_then_clears_bank_data(web: Http) -> None:
+    body = {"password": "fout-wachtwoord", "confirm": "ALLES WISSEN"}
+    web.api("POST", "/data/wipe", body, expect=403)
+    result = web.api("POST", "/data/wipe", {**body, "password": PASSWORD})
+    assert result["transactions"] == len(ROWS) and result["accounts"] == 1
+    assert web.api("GET", "/accounts") == [] and web.api("GET", "/imports") == []
+    assert [m["name"] for m in web.api("GET", "/household")["members"]] == ["An"]

@@ -14,6 +14,8 @@ PostgreSQL, beheerd via SQLAlchemy-modellen (`apps/backend/app/models/`) en Alem
 | 0005 | `api_tokens` (MCP-toegang) |
 | 0006 | `notifications`, `reports`, `job_runs` (automatisering) |
 | 0007 | `accounts.kind`, `accounts.is_hidden`, `insight_dismissals` (rekeningbeheer, besparingen) |
+| 0008 | `accounts.low_balance_threshold` (cashflowvoorspelling) |
+| 0009 | `household_members`, `household_member_ibans`, `household_settings`, `accounts.owner_member_id` (gezin) |
 
 ## Tabellen (geïmplementeerd)
 
@@ -143,6 +145,27 @@ worden niet opgeslagen maar telkens live berekend.
 `low_balance_threshold` (`NUMERIC(14,2)`, optioneel, mag negatief): de cashflowvoorspelling
 waarschuwt wanneer het verwachte saldo daaronder zakt; leeg = € 0. De voorspelling zelf wordt
 niet opgeslagen maar telkens live berekend.
+
+## Gegevensbeheer en gezin (Sprint 8, migratie 0009)
+
+### household_members
+`name` (uniek, max. 60), `split_percent` (`NUMERIC(14,2)`, optioneel, 0–100): afgesproken
+aandeel in de gezamenlijke kosten bij de verdeling "afgesproken percentages".
+
+### household_member_ibans
+Rekeningnummers van een gezinslid bij een andere bank (om stortingen op de gezamenlijke
+rekening te herkennen): `member_id` (cascade), `iban_hmac` (uniek), `iban_masked`. Nooit het
+volledige nummer.
+
+### household_settings
+Eén rij (`id = 1`): `split_mode` = `equal` | `fixed` | `income`.
+
+### accounts (nieuwe kolom)
+`owner_member_id` → `household_members` (`SET NULL` bij verwijderen).
+
+Gegevensbeheer (import ongedaan maken, rekening verwijderen, alles wissen) gebruikt de
+bestaande tabellen; er wordt niets "zacht" verwijderd. Wat gewist is, kan enkel terug via
+een nieuwe import of een back-up.
 
 ## Regels
 

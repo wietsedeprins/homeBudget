@@ -16,9 +16,11 @@ from app import __version__
 from app.api import (
     auth,
     banking,
+    data_admin,
     finance,
     forecast,
     health,
+    household,
     imports,
     mcp,
     opportunities,
@@ -103,6 +105,8 @@ def create_app() -> FastAPI:
     app.include_router(finance.router, dependencies=protected)
     app.include_router(opportunities.router, dependencies=protected)
     app.include_router(forecast.router, dependencies=protected)
+    app.include_router(data_admin.router, dependencies=protected)
+    app.include_router(household.router, dependencies=protected)
     app.include_router(system.notifications_router, dependencies=protected)
     app.include_router(system.reports_router, dependencies=protected)
     app.include_router(system.system_router, dependencies=protected)

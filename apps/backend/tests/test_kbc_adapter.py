@@ -191,3 +191,16 @@ def test_unreadable_csv_is_an_error_not_a_crash() -> None:
         _csv.field_size_limit(old)
     assert result.transactions == []
     assert result.errors[-1].message == "bestand kon niet als CSV gelezen worden"
+
+
+def test_glued_rows_are_rejected_not_silently_dropped() -> None:
+    # Ontbrekend regeleinde: twee rijen op één regel.
+    result = parse(row(), row() + row(date_="02/12/2026", amount="-99,00"))
+    assert result.errors[0].row == 3
+    assert "meer kolommen" in result.errors[0].message
+    assert "99" not in result.errors[0].message
+
+
+def test_extra_empty_trailing_cells_are_allowed() -> None:
+    result = parse(row() + ";;;", row())
+    assert result.errors == [] and len(result.transactions) == 2

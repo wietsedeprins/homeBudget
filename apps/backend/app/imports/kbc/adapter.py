@@ -168,6 +168,15 @@ class KbcCsvAdapter:
         if len(row) <= max(columns[f] for f in needed):
             result.errors.append(ImportIssue("onvolledige rij", row=row_number))
             return None
+        if any(extra.strip() for extra in row[len(headers) :]):
+            # Bv. twee rijen op één regel door een ontbrekend regeleinde: nooit stil inlezen.
+            result.errors.append(
+                ImportIssue(
+                    "rij heeft meer kolommen dan de koptekst (ontbrekend regeleinde?)",
+                    row=row_number,
+                )
+            )
+            return None
 
         errors_before = len(result.errors)
 

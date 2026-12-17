@@ -10,6 +10,7 @@ from app.models.finance import (
     RecurringTransaction,
     SavingsGoal,
 )
+from app.models.household import HouseholdMember, HouseholdMemberIban, HouseholdSettings
 from app.models.system import InsightDismissal, JobRun, Notification, Report
 
 __all__ = [
@@ -21,6 +22,9 @@ __all__ = [
     "Budget",
     "CategorizationRule",
     "Category",
+    "HouseholdMember",
+    "HouseholdMemberIban",
+    "HouseholdSettings",
     "Import",
     "InsightDismissal",
     "JobRun",

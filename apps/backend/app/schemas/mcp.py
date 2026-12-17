@@ -276,3 +276,49 @@ class CashflowForecastOut(BaseModel):
     skipped_accounts: list[str]
     method: list[str]
     instructions: str
+
+
+class HouseholdTopCategory(BaseModel):
+    category: str
+    amount: Decimal
+
+
+class HouseholdGroupItem(BaseModel):
+    group: str
+    account_count: int
+    income: Decimal
+    expenses: Decimal
+    net: Decimal
+    top_categories: list[HouseholdTopCategory]
+
+
+class HouseholdShareItem(BaseModel):
+    member: str
+    share_percent: Decimal
+    contributed: Decimal
+    expected: Decimal
+    difference: Decimal
+
+
+class HouseholdCategoryItem(BaseModel):
+    category: str
+    total: Decimal
+    monthly_average: Decimal
+
+
+class HouseholdSummaryOut(BaseModel):
+    meta: Meta
+    month: date | None
+    currency: str
+    member_count: int
+    groups: list[HouseholdGroupItem]
+    total: HouseholdGroupItem | None
+    split_mode: str
+    split_months: int
+    joint_expenses: Decimal
+    split_totals: list[HouseholdShareItem]
+    categories_months: int
+    categories: list[HouseholdCategoryItem]
+    notes: list[str]
+    method: list[str]
+    instructions: str

@@ -99,6 +99,35 @@ Soorten kansen (`app/analytics/opportunities.py`), over de laatste 12 volledige 
 Een kans krijgt een nieuwe `key` als ze inhoudelijk verandert (bv. nieuwe prijs), en verschijnt
 dan opnieuw. Nieuwe kansen vanaf € 50 per jaar geven één melding (dagelijkse controle).
 
+### Gegevensbeheer (Sprint 8)
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| POST | `/data/imports/{id}/undo` | Import ongedaan maken: verwijdert de verrichtingen van die import, het importrecord en rekeningen die daardoor leeg zijn; daarna worden categorieën en terugkerende reeksen herberekend. Antwoord `{transactions, accounts, imports}` (aantallen); `404` als de import niet bestaat |
+| POST | `/data/accounts/{id}/delete` | Body `{password}`. Rekening met al haar verrichtingen (en terugkerende reeksen) verwijderen, plus imports die daardoor leeg zijn; spaardoelen blijven (zonder rekening). Verkeerd wachtwoord: `403` |
+| POST | `/data/wipe` | Body `{password, confirm: "ALLES WISSEN"}`. Wist alle bankgegevens (rekeningen, verrichtingen, imports, terugkerende reeksen, rapporten, meldingen, verborgen kansen). Login, categorieën, regels, budgetten, spaardoelen en gezinsleden blijven. Back-ups op schijf worden niet gewist |
+| GET | `/data/export/transactions` | CSV-download (`;`, decimale komma, UTF-8 met BOM, `Content-Disposition: attachment`) met rekeningkeuze (optioneel) en `date_from`/`date_to`. Rekeningnummers gemaskeerd; tekstcellen die met `= + - @` beginnen krijgen een `'` (formule-injectie) |
+
+Elke actie komt in het auditlog met enkel aantallen (`import_undone`, `account_deleted`,
+`bank_data_wiped`, `export`; mislukte wachtwoordbevestiging: `confirm_failed`).
+
+### Gezin (Sprint 8)
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/household` | `split_mode` (`equal`/`fixed`/`income`) en gezinsleden met `split_percent`, eigen `account_ids` en extra rekeningnummers (`ibans`, enkel gemaskeerd) |
+| PATCH | `/household/settings` | `{split_mode}` |
+| POST / PATCH / DELETE | `/household/members[/{id}]` | Gezinslid toevoegen (`409` bij dubbele naam), wijzigen (`name`, `split_percent` 0–100) of verwijderen (rekeningen blijven, niet meer toegewezen) |
+| POST | `/household/members/{id}/ibans` | `{iban}`: rekeningnummer van dat gezinslid bij een andere bank (gecontroleerd met mod 97; `422` ongeldig, `409` als het al een rekening in FinanceOS is of al gekoppeld). Opgeslagen als HMAC + gemaskeerd |
+| DELETE | `/household/members/{id}/ibans/{iban_id}` | Koppeling verwijderen |
+| GET | `/household/overview?month=` | Per groep (gezinslid, "Gezamenlijk", "Niet toegewezen") en "Gezin samen": inkomsten, uitgaven, saldo en top 5 uitgavencategorieën |
+| GET | `/household/categories?month=&months=` | Gezinskosten per categorie over 1–24 maanden: per maand, totaal, gemiddelde en per groep |
+| GET | `/household/split?month=&months=` | Verdeling van de gezamenlijke kosten per maand en over de periode: bijdrage, verwacht aandeel en verschil per gezinslid, `other_deposits`, `notes` (bv. waarom gelijk verdeeld) en `method` |
+
+Rekeningen koppel je aan een gezinslid met `PATCH /accounts/{id}` `{owner_member_id}` (`422`
+bij een onbekend gezinslid). Gezamenlijke rekeningen (`kind = joint`) vormen altijd de groep
+"Gezamenlijk".
+
 ### Automatisering (Sprint 5)
 
 Allemaal met aanmelding. Herstellen van een back-up kan bewust **niet** via de API.
@@ -156,6 +185,7 @@ eerste/laatste verrichtingsdatum, tijdstip van de laatste import en `generated_a
 | `/mcp/report/monthly` | `month` | Alles voor een maandrapport + schrijfinstructies |
 | `/mcp/savings-opportunities` | – | Besparingskansen met onderbouwing, zonder door de gebruiker verborgen kansen (Sprint 6) |
 | `/mcp/cashflow-forecast` | `days` (30/60/90) | Cashflowvoorspelling van de zichtbare rekeningen: totalen, saldo per week, per rekening, max. 30 eerstvolgende bedragen, methode (Sprint 7) |
+| `/mcp/household` | `month`, `months` (1–24, standaard 12) | Gezinsanalyse: per gezinslid/gezamenlijk, verdeling gezamenlijke kosten (totalen per gezinslid) en top 15 gezinskosten per categorie; geen rekeningnummers (Sprint 8) |
 
 Verborgen rekeningen (`is_hidden`) zitten in geen enkele MCP-tool.
 
@@ -185,6 +215,7 @@ TypeScript-server (stdio) met een vaste allowlist; elke tool roept exact één `
 | generate_monthly_report | `/mcp/report/monthly` |
 | get_savings_opportunities | `/mcp/savings-opportunities` |
 | get_cashflow_forecast | `/mcp/cashflow-forecast` |
+| get_household_summary | `/mcp/household` |
 
 Prompt: `maandrapport` (optioneel `month`). Alle tools zijn gemarkeerd als `readOnlyHint`,
 niet-destructief en idempotent. Geen algemene SQL-tool, geen write-tools, geen willekeurige

@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { ImportHistory } from "./ImportHistory";
 
@@ -31,5 +31,36 @@ describe("ImportHistory", () => {
   it("meldt een lege geschiedenis", async () => {
     render(<ImportHistory load={() => Promise.resolve([])} />);
     expect(await screen.findByText("Nog geen imports.")).toBeInTheDocument();
+  });
+
+  it("maakt een import ongedaan na bevestiging", async () => {
+    const record = {
+      id: 7,
+      filename: "kbc-nov.csv",
+      status: "completed" as const,
+      period_start: "2026-11-01",
+      period_end: "2026-11-30",
+      rows_total: 5,
+      rows_imported: 5,
+      rows_duplicate: 0,
+      rows_error: 0,
+      errors: [],
+      warnings: [],
+      created_at: "2026-12-01T09:00:00Z",
+    };
+    const load = vi.fn().mockResolvedValueOnce([record]).mockResolvedValue([]);
+    const undo = vi.fn().mockResolvedValue({ transactions: 5, accounts: 1, imports: 1 });
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    render(<ImportHistory load={load} undo={undo} confirm={confirm} />);
+    const button = await screen.findByRole("button", { name: "Ongedaan maken: kbc-nov.csv" });
+    fireEvent.click(button);
+    expect(undo).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "5 verrichtingen verwijderd, 1 lege rekening(en) verwijderd.",
+    );
+    expect(undo).toHaveBeenCalledWith(7);
+    expect(confirm.mock.calls[0][0]).toContain("niet bij de bank");
+    await waitFor(() => expect(screen.getByText("Nog geen imports.")).toBeInTheDocument());
   });
 });

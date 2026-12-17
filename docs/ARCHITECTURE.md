@@ -203,3 +203,23 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
 - **Webinterface**: pagina Cashflow (`features/forecast/`) met grafiek (Recharts, trapvorm),
   opbouw, per rekening, verwachte vaste bedragen en methode; drempel instelbaar bij Rekeningen.
 
+## Gegevensbeheer en gezin (Sprint 8)
+
+- **Gegevensbeheer** (`app/services/data_admin.py`, router `/data`): `undo_import()`,
+  `delete_account()` en `wipe_bank_data()` verwijderen in één transactie, schrijven een
+  auditregel met aantallen en roepen daarna `process_all()` aan. `export_csv()` maakt een
+  Excel-vriendelijke CSV met formule-injectiebescherming. Webinterface: pagina Gegevens
+  (`features/data/`), "Ongedaan maken" in de importgeschiedenis en "Rekening verwijderen" bij
+  Rekeningen.
+- **Gezinsanalyse** (`app/analytics/household.py`): groepen = gezinsleden (via
+  `accounts.owner_member_id`), "Gezamenlijk" (`kind = joint`) en "Niet toegewezen", elk als
+  `AccountScope` binnen de zichtbare rekeningen. Cijfers komen uit `monthly_summary()`, dus
+  dezelfde regels als het overzicht. De verdeling van de gezamenlijke kosten herkent bijdragen
+  aan de tegenrekening (`counterparty_iban_hmac`) van een eigen rekening of een opgegeven
+  rekeningnummer van een gezinslid; verwacht aandeel gelijk, volgens afgesproken percentages of
+  naar inkomen (anders gelijk, met een notitie per reden). Het laatste gezinslid krijgt de rest,
+  zodat de verwachte bedragen exact optellen tot de kosten.
+- **API**: `/household/*` (`app/api/household.py`); MCP-tool `get_household_summary`
+  (`/mcp/household`). Webinterface: pagina Gezin (`features/household/`), gezinslid kiezen bij
+  Rekeningen.
+

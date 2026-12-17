@@ -41,6 +41,7 @@ describe("toolset", () => {
         "get_recurring_payments",
         "get_savings_opportunities",
         "get_cashflow_forecast",
+        "get_household_summary",
         "get_savings_progress",
         "get_spending_by_category",
         "get_transactions",
@@ -98,6 +99,22 @@ describe("toolset", () => {
       "http://127.0.0.1:8000/mcp/cashflow-forecast?days=30",
     );
     const bad = await client.callTool({ name: "get_cashflow_forecast", arguments: { days: 45 } });
+    expect(bad.isError).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("gezinsanalyse: maand en 1 tot 24 maanden", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(json(200, { joint_expenses: "2800.00" })));
+    const client = await connect(fetchMock);
+    const ok = await client.callTool({
+      name: "get_household_summary",
+      arguments: { month: "2026-11", months: 6 },
+    });
+    expect(ok.isError).toBeFalsy();
+    expect(String((fetchMock.mock.calls[0] as unknown as [URL])[0])).toBe(
+      "http://127.0.0.1:8000/mcp/household?month=2026-11&months=6",
+    );
+    const bad = await client.callTool({ name: "get_household_summary", arguments: { months: 25 } });
     expect(bad.isError).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

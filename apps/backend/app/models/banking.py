@@ -60,6 +60,10 @@ class Account(Base):
     kind: Mapped[str] = mapped_column(String(10), server_default="checking")
     is_hidden: Mapped[bool] = mapped_column(server_default=text("false"))
     low_balance_threshold: Mapped[Money | None]
+    # Gezin (Sprint 8): eigenaar; rekeningen van de soort "joint" horen bij het gezin samen.
+    owner_member_id: Mapped[int | None] = mapped_column(
+        ForeignKey("household_members.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     bank_connection: Mapped[BankConnection] = relationship()

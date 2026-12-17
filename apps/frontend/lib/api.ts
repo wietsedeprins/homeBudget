@@ -72,6 +72,8 @@ export type Account = {
   /** Decimale string, bv. "2519.55" */
   last_balance: string | null;
   last_balance_date: string | null;
+  /** Gezinslid aan wie de rekening toebehoort (Sprint 8); null = niet toegewezen. */
+  owner_member_id: number | null;
 };
 
 export type DataFreshness = {
@@ -237,6 +239,7 @@ export const updateAccount = (
     kind?: AccountKind;
     is_hidden?: boolean;
     low_balance_threshold?: string | null;
+    owner_member_id?: number | null;
   },
 ) => sendJson<Account>("PATCH", `/accounts/${id}`, changes);
 
@@ -693,3 +696,130 @@ export const fetchForecast = (
   scope: AccountScope = "",
   fetchImpl: FetchImpl = fetch,
 ) => getJson<ForecastReport>(`/forecast/cashflow${query({ days, ...scopeParams(scope) })}`, fetchImpl, API_URL);
+
+// --- Gegevensbeheer (Sprint 8) ---------------------------------------------------------------
+export type DeleteResult = { transactions: number; accounts: number; imports: number };
+
+export const WIPE_CONFIRM_TEXT = "ALLES WISSEN";
+
+export const undoImport = (id: number) => sendJson<DeleteResult>("POST", `/data/imports/${id}/undo`);
+export const deleteAccount = (id: number, password: string) =>
+  sendJson<DeleteResult>("POST", `/data/accounts/${id}/delete`, { password });
+export const wipeBankData = (password: string) =>
+  sendJson<DeleteResult>("POST", "/data/wipe", { password, confirm: WIPE_CONFIRM_TEXT });
+
+/** Downloadlink voor de CSV-export (de browser volgt hem met de sessiecookie). */
+export const exportUrl = (filters: { scope?: AccountScope; date_from?: string; date_to?: string } = {}) =>
+  `${API_URL}/data/export/transactions${query({
+    ...scopeParams(filters.scope ?? ""),
+    date_from: filters.date_from,
+    date_to: filters.date_to,
+  })}`;
+
+// --- Gezin (Sprint 8) ------------------------------------------------------------------------
+export type SplitMode = "equal" | "fixed" | "income";
+
+export const SPLIT_MODE_LABELS: Record<SplitMode, string> = {
+  equal: "Gelijk verdeeld",
+  fixed: "Afgesproken percentages",
+  income: "Naar inkomen",
+};
+
+export type MemberIban = { id: number; iban_masked: string };
+
+export type HouseholdMember = {
+  id: number;
+  name: string;
+  /** Afgesproken aandeel in procent (decimale string), enkel gebruikt bij "fixed". */
+  split_percent: string | null;
+  account_ids: number[];
+  ibans: MemberIban[];
+};
+
+export type Household = { split_mode: SplitMode; members: HouseholdMember[] };
+
+export type GroupSummary = {
+  key: string;
+  label: string;
+  member_id: number | null;
+  account_count: number;
+  income: string;
+  expenses: string;
+  net: string;
+  top_categories: { name: string; amount: string }[];
+};
+
+export type HouseholdOverview = {
+  month: string | null;
+  currency: string;
+  groups: GroupSummary[];
+  total: GroupSummary | null;
+  member_count: number;
+  method: string[];
+};
+
+export type CategoryTrend = {
+  name: string;
+  monthly: string[];
+  total: string;
+  average: string;
+  by_group: Record<string, string>;
+};
+
+export type HouseholdCategories = {
+  months: string[];
+  currency: string;
+  groups: { key: string; label: string }[];
+  categories: CategoryTrend[];
+  monthly_totals: string[];
+  total: string;
+};
+
+export type MemberShare = {
+  member_id: number;
+  name: string;
+  share_percent: string;
+  contributed: string;
+  expected: string;
+  difference: string;
+};
+
+export type SplitMonth = {
+  month: string;
+  joint_expenses: string;
+  other_deposits: string;
+  mode_used: SplitMode;
+  members: MemberShare[];
+};
+
+export type SplitReport = {
+  mode: SplitMode;
+  mode_label: string;
+  currency: string;
+  joint_account_count: number;
+  months: SplitMonth[];
+  totals: MemberShare[];
+  joint_expenses: string;
+  notes: string[];
+  method: string[];
+};
+
+export const fetchHousehold = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Household>("/household", fetchImpl, API_URL);
+export const fetchHouseholdOverview = (month?: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<HouseholdOverview>(`/household/overview${query({ month })}`, fetchImpl, API_URL);
+export const fetchHouseholdCategories = (months = 12, month?: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<HouseholdCategories>(`/household/categories${query({ month, months })}`, fetchImpl, API_URL);
+export const fetchHouseholdSplit = (months = 12, month?: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<SplitReport>(`/household/split${query({ month, months })}`, fetchImpl, API_URL);
+export const setSplitMode = (split_mode: SplitMode) =>
+  sendJson<Household>("PATCH", "/household/settings", { split_mode });
+export const createMember = (m: { name: string; split_percent?: string | null }) =>
+  sendJson<Household>("POST", "/household/members", m);
+export const updateMember = (id: number, m: { name?: string; split_percent?: string | null }) =>
+  sendJson<Household>("PATCH", `/household/members/${id}`, m);
+export const deleteMember = (id: number) => sendJson<Household>("DELETE", `/household/members/${id}`);
+export const addMemberIban = (id: number, iban: string) =>
+  sendJson<Household>("POST", `/household/members/${id}/ibans`, { iban });
+export const removeMemberIban = (id: number, ibanId: number) =>
+  sendJson<Household>("DELETE", `/household/members/${id}/ibans/${ibanId}`);

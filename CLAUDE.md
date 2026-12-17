@@ -92,9 +92,10 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 | 6 – Besparingen & rekeningen | Besparingskansen met onderbouwing, rekeningbeheer (soort, verbergen), filter per rekening | Versie 1.1 |
 | 7 – Cashflowvoorspelling | Verwacht saldo 30/60/90 dagen, drempel per rekening, waarschuwingen, MCP-tool | Versie 1.2 |
+| 8 – Gegevensbeheer & gezin | Import ongedaan maken, rekening verwijderen, alles wissen, export; gezinsleden, analyse per persoon, verdeling gezamenlijke kosten, kosten per categorie, MCP-tool | Versie 1.3 |
 
-**Huidige status:** Sprint 7 afgerond – versie 1.2. Nieuwe wensen als losse verbeteringen of een volgende sprint
-(kandidaten uit het ontwerp, versie 2: gezinsanalyse, extra banken, Open Banking).
+**Huidige status:** Sprint 8 afgerond – versie 1.3. Nieuwe wensen als losse verbeteringen of een volgende sprint
+(kandidaten uit het ontwerp, versie 2: extra banken, Open Banking).
 
 ## Commando's
 
@@ -166,3 +167,10 @@ npm run dev | npm test | npm run typecheck | npm run build
   dan terugkerende reeksen + gemiddelde variabele uitgaven; rekeningen zonder saldo komen in
   `skipped` met reden. Rekeningen in teksten/meldingen/MCP enkel via `account_label()`
   (naam of `rekening …1234`).
+- Gegevensbeheer enkel via `app/services/data_admin.py`: verwijderen in één transactie, audit met
+  aantallen, daarna `process_all()`. Destructieve acties (rekening, alles) vragen het wachtwoord
+  opnieuw. Exports via `export_csv()` (gemaskeerd, formule-injectiebescherming).
+- Gezinsanalyse in `app/analytics/household.py` (groepen als `AccountScope`); bedragen komen uit
+  `monthly_summary()`. Rekeningnummers van gezinsleden enkel als `iban_hmac` + `iban_masked`.
+- Frontend-proxy: padsegmenten zonder punt (`/data/export/transactions`, niet `….csv`); de
+  bestandsnaam komt uit `Content-Disposition`.

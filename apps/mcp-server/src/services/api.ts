@@ -19,6 +19,7 @@ export const ALLOWED_PATHS = [
   "/mcp/report/monthly",
   "/mcp/savings-opportunities",
   "/mcp/cashflow-forecast",
+  "/mcp/household",
 ] as const;
 
 export type AllowedPath = (typeof ALLOWED_PATHS)[number];

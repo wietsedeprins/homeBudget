@@ -784,3 +784,83 @@ details.card summary {
 .threshold-input {
   max-width: 9rem;
 }
+
+/* Sprint 8 – Gegevensbeheer en gezin */
+.danger-zone {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.danger-zone summary {
+  cursor: pointer;
+  color: var(--error);
+}
+
+.danger-zone form {
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.danger-zone p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.household-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.member-row:last-child {
+  border-bottom: none;
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.positive {
+  color: var(--ok);
+}
+
+.negative {
+  color: var(--error);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.household-groups ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+}
+
+.household-groups li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+a.button.primary {
+  background: var(--accent);
+  color: #fff;
+}
