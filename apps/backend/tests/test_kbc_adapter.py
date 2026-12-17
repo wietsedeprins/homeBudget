@@ -197,10 +197,41 @@ def test_glued_rows_are_rejected_not_silently_dropped() -> None:
     # Ontbrekend regeleinde: twee rijen op één regel.
     result = parse(row(), row() + row(date_="02/12/2026", amount="-99,00"))
     assert result.errors[0].row == 3
-    assert "meer kolommen" in result.errors[0].message
+    assert "meer dan de koptekst" in result.errors[0].message
     assert "99" not in result.errors[0].message
 
 
 def test_extra_empty_trailing_cells_are_allowed() -> None:
     result = parse(row() + ";;;", row())
     assert result.errors == [] and len(result.transactions) == 2
+
+
+def test_semicolon_in_description_is_repaired_with_warning() -> None:
+    # Puntkomma zonder aanhalingstekens in de omschrijving, met Mac-regeleinden (CR).
+    lines = [HEADER, row(desc="BETALING WINKEL; GENT", amount="-12,50"), row()]
+    result = KbcCsvAdapter().parse("\r".join(lines).encode())
+    assert result.errors == []
+    assert [t.description for t in result.transactions] == ["BETALING WINKEL; GENT", "TEST"]
+    assert result.transactions[0].amount == Decimal("-12.50")
+    (warning,) = result.warnings
+    assert warning.row == 2 and warning.column == "Omschrijving"
+    assert "GENT" not in warning.message
+
+
+def test_semicolon_in_free_message_is_repaired() -> None:
+    line = row() + "factuur 12; nov"  # laatste kolom = Vrije mededeling
+    result = parse(line)
+    assert result.errors == []
+    assert result.transactions[0].free_message == "factuur 12; nov"
+    assert result.warnings[0].column == "Vrije mededeling"
+
+
+def test_ambiguous_semicolon_between_name_and_address_is_an_error() -> None:
+    # Naam tegenpartij en Adres tegenpartij staan naast elkaar: niet eenduidig.
+    line = (
+        f"{FAKE_IBAN};Zichtrekening;X;EUR;1;01/12/2026;TEST;01/12/2026;-10,00;;;;;;"
+        "JAN;EXTRA;STRAAT 1;;"
+    )
+    result = parse(line)
+    assert result.transactions == [] and result.errors[0].row == 2
+    assert "meer dan de koptekst" in result.errors[0].message
