@@ -4,7 +4,8 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: Sprint 0 (Foundation) afgerond: lokale omgeving, health checks, migraties en tests.
+> Status: Sprint 1 (KBC Import) afgerond: KBC CSV-bestanden importeren met validatie,
+> deduplicatie en importgeschiedenis.
 
 ## Principes
 
@@ -33,7 +34,7 @@ Vereisten: Docker Desktop. Voor lokaal ontwikkelen buiten Docker ook
 [uv](https://docs.astral.sh/uv/) (Python 3.13) en Node.js 22.
 
 ```bash
-cp .env.example .env        # kies een eigen POSTGRES_PASSWORD
+cp .env.example .env        # kies POSTGRES_PASSWORD; FINANCEOS_SECRET_KEY: openssl rand -hex 32
 docker compose up -d --build
 docker compose ps           # alle services "healthy"
 ```
@@ -47,6 +48,16 @@ docker compose ps           # alle services "healthy"
 
 Migraties draaien automatisch bij het starten van de backend.
 
+## KBC-verrichtingen importeren
+
+1. Exporteer je verrichtingen in KBC Touch als CSV.
+2. Open http://127.0.0.1:3000/import en kies het bestand, **of** plaats het in `data/imports/` en voer uit:
+   `docker compose exec backend python -m app.cli import /data/imports/<bestand>.csv`
+
+Een bestand dat een of meer ongeldige rijen bevat, wordt volledig geweigerd (niets opgeslagen) met
+een foutmelding per rij. Overlappende exports opnieuw importeren is veilig: dubbele verrichtingen
+worden overgeslagen. Saldi zijn de laatst geïmporteerde, geen live KBC-saldi.
+
 ## Tests
 
 ```bash
@@ -57,4 +68,7 @@ cd apps/backend && uv sync && cd ../frontend && npm ci && cd ../..
 Stoppen: `docker compose down` (data blijft bewaard in het volume `db-data`;
 `docker compose down -v` wist ook de database).
 
-![Dashboard na Sprint 0](docs/screenshots/sprint0-dashboard.png)
+Screenshots met **fictieve** testdata:
+
+![Overzicht](docs/screenshots/sprint1-overzicht.png)
+![Import](docs/screenshots/sprint1-import.png)

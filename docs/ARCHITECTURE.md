@@ -63,14 +63,29 @@ Backend-package `apps/backend/app/`:
 
 | Map | Inhoud |
 |---|---|
-| `api/` | FastAPI-routers (nu: `health`) |
-| `core/` | Configuratie (`config.py`), maskering van IBAN's (`masking.py`) |
+| `api/` | FastAPI-routers: `health`, `imports`, `banking` (accounts, transactions) |
+| `core/` | Configuratie, IBAN-maskering (`masking.py`), IBAN-HMAC (`identifiers.py`) |
 | `db/` | Engine en sessies |
 | `models/` | SQLAlchemy-modellen; `base.py` met naming conventions en `Money`-type |
 | `schemas/` | Pydantic-schema's voor API-responses |
-| `services/` | Businesslogica (vanaf Sprint 1) |
-| `imports/kbc/` | KBC CSV-adapter (Sprint 1) |
+| `services/` | `importer.py` (validatie → dedup → opslag → registratie), `accounts.py` |
+| `imports/` | `base.py` (`BankAdapter`, `NormalizedTransaction`), `kbc/` (CSV-adapter en parsing) |
 | `analytics/` | Rekenmotor (Sprint 2) |
 
 Frontend `apps/frontend/`: Next.js App Router (`app/`), componenten in `components/`,
-API-client en navigatie in `lib/`, feature-modules in `features/` (vanaf Sprint 1).
+API-client, geldformattering (`money.ts`, BigInt-centen) en navigatie in `lib/`,
+feature-modules in `features/` (`imports/`, `overview/`).
+
+## Importstroom (Sprint 1)
+
+```
+Upload (UI /import of POST /imports) of CLI (python -m app.cli import <bestand>)
+  → BankAdapter.parse()     decoderen (UTF-8/cp1252), scheidingsteken, kolommen herkennen,
+                            elke rij strikt valideren, saldo-controle (waarschuwing)
+  → bij ≥1 fout: import 'failed' geregistreerd, niets opgeslagen
+  → importer: rekeningen (HMAC), fingerprints, INSERT … ON CONFLICT DO NOTHING
+  → import 'completed' met periode en tellingen + audit-log, in één transactie
+```
+
+Een nieuwe bron toevoegen = een klasse met `provider`, `display_name` en `parse(bytes) -> ParseResult`
+registreren in `app/imports/__init__.py`. De rest van de applicatie blijft ongewijzigd.

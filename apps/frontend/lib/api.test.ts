@@ -30,3 +30,24 @@ describe("fetchBackendState", () => {
     await expect(fetchBackendState(fetchMock, "http://api")).resolves.toEqual({ kind: "offline" });
   });
 });
+
+describe("uploadImport", () => {
+  it("post het bestand als multipart en geeft de import terug", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 7, status: "completed" }));
+    const file = new File(["x"], "kbc.csv");
+    const { uploadImport } = await import("./api");
+    await expect(uploadImport(file, fetchMock, "http://api")).resolves.toMatchObject({ id: 7 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://api/imports");
+    expect(init.method).toBe("POST");
+    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
+  });
+
+  it("geeft de foutmelding van de server door", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(413, { detail: "Bestand te groot" }));
+    const { uploadImport } = await import("./api");
+    await expect(uploadImport(new File(["x"], "a.csv"), fetchMock, "http://api")).rejects.toThrow(
+      "Bestand te groot",
+    );
+  });
+});

@@ -14,12 +14,16 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 os.environ["POSTGRES_DB"] = os.environ.get(
     "POSTGRES_TEST_DB", os.environ.get("POSTGRES_DB", "financeos") + "_test"
 )
+
+os.environ.setdefault("FINANCEOS_SECRET_KEY", "test-only-secret-key")
 
 from app.core.config import get_settings  # noqa: E402
 from app.db.session import _session_factory, get_engine  # noqa: E402
@@ -77,3 +81,27 @@ def database(alembic_config: Config) -> Iterator[None]:
 def client() -> Iterator[TestClient]:
     with TestClient(create_app()) as c:
         yield c
+
+
+@pytest.fixture
+def clean_db(database: None) -> Iterator[None]:
+    """Lege tabellen voor elke databasetest."""
+    with get_engine().begin() as conn:
+        conn.execute(
+            text(
+                "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs "
+                "RESTART IDENTITY CASCADE"
+            )
+        )
+    yield
+
+
+@pytest.fixture
+def session(clean_db: None) -> Iterator[Session]:
+    with _session_factory()() as s:
+        yield s
+
+
+@pytest.fixture
+def kbc_basis() -> bytes:
+    return (FIXTURES / "kbc" / "kbc_basis.csv").read_bytes()

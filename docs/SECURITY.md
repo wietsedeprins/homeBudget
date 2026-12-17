@@ -27,5 +27,20 @@
 - Frontend stuurt security headers (`X-Frame-Options: DENY`, `nosniff`, `no-referrer`) en geen `X-Powered-By`.
 - Test `test_no_payment_or_transfer_routes` faalt zodra een betaal-/overschrijvingsroute zou bestaan.
 
+## Maatregelen Sprint 1 (import)
+
+- Rekeningnummers (eigen en tegenpartij) worden enkel als HMAC-SHA256 (`FINANCEOS_SECRET_KEY`) en
+  gemaskeerd opgeslagen; een test controleert dat geen volledig IBAN in de database staat.
+- Naam van de rekeninghouder, adres en BIC van de tegenpartij worden niet bewaard.
+- Fout- en waarschuwingsberichten bevatten geen bedragen, rekeningnummers of celwaarden.
+- Logs bevatten enkel import-ID's en tellingen.
+- Upload: enkel `.csv`/`.txt`, max. 10 MB (`FINANCEOS_MAX_UPLOAD_BYTES`), bestandsnaam wordt
+  ontdaan van paden.
+- Een import is alles-of-niets; bij een interne fout wordt alles teruggedraaid.
+- De importmap is read-only gemount in de backendcontainer.
+
+**Let op:** `FINANCEOS_SECRET_KEY` niet wijzigen na de eerste import. Bewaar hem bij de back-ups:
+zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer herkend.
+
 Nog te doen: authenticatie van de webinterface (vóór gebruik met echte data, uiterlijk Sprint 3),
 versleutelde back-ups (Sprint 5).
