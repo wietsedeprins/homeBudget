@@ -38,17 +38,20 @@ def last_known_balance(session: Session, account_id: int) -> tuple[Decimal | Non
     return (final[0] if len(final) == 1 else same_day[0][1]), last_date
 
 
-def list_accounts(session: Session) -> list[AccountOut]:
+def list_accounts(session: Session, include_hidden: bool = True) -> list[AccountOut]:
     counts = dict(
         session.execute(
             select(Transaction.account_id, func.count()).group_by(Transaction.account_id)
         ).all()
     )
-    rows = session.execute(
+    stmt = (
         select(Account, BankConnection.provider)
         .join(BankConnection, Account.bank_connection_id == BankConnection.id)
         .order_by(Account.id)
-    ).all()
+    )
+    if not include_hidden:
+        stmt = stmt.where(Account.is_hidden.is_(False))
+    rows = session.execute(stmt).all()
     result = []
     for account, provider in rows:
         balance, balance_date = last_known_balance(session, account.id)
@@ -58,6 +61,8 @@ def list_accounts(session: Session) -> list[AccountOut]:
                 name=account.name,
                 iban_masked=account.iban_masked,
                 currency=account.currency,
+                kind=account.kind,
+                is_hidden=account.is_hidden,
                 provider=provider,
                 transaction_count=counts.get(account.id, 0),
                 last_balance=balance,

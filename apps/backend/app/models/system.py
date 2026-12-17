@@ -60,3 +60,16 @@ class JobRun(Base):
         DateTime(timezone=True), server_default=func.now(), index=True
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InsightDismissal(Base):
+    """Door de gebruiker verborgen besparingskans (op sleutel; een gewijzigde kans krijgt een
+    nieuwe sleutel en verschijnt dus opnieuw)."""
+
+    __tablename__ = "insight_dismissals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    dismissed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

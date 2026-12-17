@@ -12,8 +12,9 @@ De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/doc
 | POST | `/imports` | Upload (multipart): `file` (.csv, max. 10 MB), `provider` (standaard `kbc_csv`). Antwoordt `201` met de importregistratie, ook als de import geweigerd werd (`status: failed` + `errors`). `400` bij verkeerd bestandstype, `413` te groot, `503` als `FINANCEOS_SECRET_KEY` ontbreekt. |
 | GET | `/imports?limit=50` | Importgeschiedenis, nieuwste eerst |
 | GET | `/imports/{id}` | Eén import met fouten en waarschuwingen |
-| GET | `/accounts` | Rekeningen met gemaskeerd nummer, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
-| GET | `/transactions` | Filters: `account_id`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
+| GET | `/accounts` | Rekeningen met gemaskeerd nummer, `kind`, `is_hidden`, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
+| PATCH | `/accounts/{id}` | `name` (max. 100, leeg = geen naam), `kind` (`checking`/`savings`/`joint`/`other`), `is_hidden`. Enkel lokaal; auditlog zonder waarden |
+| GET | `/transactions` | Filters: `account_id`, `account_kind`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
 
 ### Authenticatie (Sprint 3)
 
@@ -62,6 +63,33 @@ Bedragen worden als decimale strings geserialiseerd (`"-123.45"`), nooit als JSO
 Importeren wijzigt enkel de lokale database; er is geen enkele schrijfactie richting de bank.
 
 Er bestaan geen betaal- of overschrijvingsendpoints; een test bewaakt dit.
+
+### Rekeningkeuze en besparingskansen (Sprint 6)
+
+Analyse-endpoints aanvaarden een rekeningkeuze: `account_id` (herhaalbaar) of `account_kind`.
+Zonder keuze tellen **alle niet-verborgen** rekeningen; een expliciet gekozen rekening telt ook
+als ze verborgen is. Geldt voor `/summary/monthly`, `/summary/series`, `/budgets/status`,
+`/savings/opportunities` en (enkel als filter) `/recurring` en `/transactions`
+(`account_kind`). Onbekende rekening of soort: `422`.
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/savings/opportunities` | Besparingskansen met `total_yearly`, periode, `method` en per kans `key`, `kind`, `title`, `explanation`, `confidence` (`high`/`medium`/`low`), `monthly_saving`/`yearly_saving` (of `null`), `evidence` (label + bedrag/tekst), `link`, `dismissed` |
+| POST | `/savings/opportunities/dismiss` | `{"key": "…"}`: kans verbergen (telt niet meer in het totaal) |
+| POST | `/savings/opportunities/restore` | `{"key": "…"}`: verborgen kans terugzetten |
+
+Soorten kansen (`app/analytics/opportunities.py`), over de laatste 12 volledige maanden:
+
+| `kind` | Regel | Besparing |
+|---|---|---|
+| `duplicate_subscription` | zelfde terugkerende betaling vanaf meerdere rekeningen | jaarkost van alle behalve de duurste |
+| `subscription_overlap` | ≥ 2 diensten in Abonnementen of Telecom & internet | jaarkost van de goedkoopste |
+| `price_increase` | vaste prijs (2 gelijke betalingen) werd het laatste halfjaar duurder | meerkost per jaar |
+| `category_above_baseline` | laatste 3 maanden ≥ € 15 én ≥ 15 % per maand boven het eigen gemiddelde (≥ 3 maanden ervoor); niet voor Wonen/Belastingen | verschil x 12 |
+| `bank_costs` | bankkosten ≥ € 30 in de periode | geen bedrag (hangt af van de formule) |
+
+Een kans krijgt een nieuwe `key` als ze inhoudelijk verandert (bv. nieuwe prijs), en verschijnt
+dan opnieuw. Nieuwe kansen vanaf € 50 per jaar geven één melding (dagelijkse controle).
 
 ### Automatisering (Sprint 5)
 
@@ -118,6 +146,9 @@ eerste/laatste verrichtingsdatum, tijdstip van de laatste import en `generated_a
 | `/mcp/savings` | – | Spaardoelen en benodigd bedrag per maand |
 | `/mcp/insights` | `month` | Vooraf berekende inzichten (zie hieronder) |
 | `/mcp/report/monthly` | `month` | Alles voor een maandrapport + schrijfinstructies |
+| `/mcp/savings-opportunities` | – | Besparingskansen met onderbouwing, zonder door de gebruiker verborgen kansen (Sprint 6) |
+
+Verborgen rekeningen (`is_hidden`) zitten in geen enkele MCP-tool.
 
 **Dataminimalisatie:** geen tegenrekeningnummers, geen vrije mededelingen, cijferreeksen van 6+
 cijfers (kaart-, klant-, referentienummers) worden `…`, omschrijvingen max. 80 tekens, max.
@@ -143,6 +174,7 @@ TypeScript-server (stdio) met een vaste allowlist; elke tool roept exact één `
 | get_savings_progress | `/mcp/savings` |
 | get_financial_insights | `/mcp/insights` |
 | generate_monthly_report | `/mcp/report/monthly` |
+| get_savings_opportunities | `/mcp/savings-opportunities` |
 
 Prompt: `maandrapport` (optioneel `month`). Alle tools zijn gemarkeerd als `readOnlyHint`,
 niet-destructief en idempotent. Geen algemene SQL-tool, geen write-tools, geen willekeurige

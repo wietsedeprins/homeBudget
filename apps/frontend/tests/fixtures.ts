@@ -1,5 +1,13 @@
 /** Fictieve testgegevens voor componenttests (geen echte KBC-data). */
-import type { Account, BudgetStatus, Category, Recurring, SavingsGoal, Transaction } from "@/lib/api";
+import type {
+  Account,
+  BudgetStatus,
+  Category,
+  OpportunityReport,
+  Recurring,
+  SavingsGoal,
+  Transaction,
+} from "@/lib/api";
 
 export const categories: Category[] = [
   { id: 1, name: "Boodschappen", kind: "expense", color: "#237a7a", is_system: true },
@@ -13,6 +21,8 @@ export const accounts: Account[] = [
     name: "Zichtrekening",
     iban_masked: "BE** **** **** 7034",
     currency: "EUR",
+    kind: "checking",
+    is_hidden: false,
     provider: "kbc_csv",
     transaction_count: 3,
     last_balance: "1250.00",
@@ -205,6 +215,89 @@ export function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatu
       last_restore_test: null,
     },
     recent_jobs: [],
+    ...overrides,
+  };
+}
+
+export function account(overrides: Partial<Account> = {}): Account {
+  return { ...accounts[0], ...overrides };
+}
+
+export const savingsAccount = account({
+  id: 2,
+  name: "Spaarrekening",
+  iban_masked: "BE** **** **** 9501",
+  kind: "savings",
+  last_balance: "5000.00",
+});
+
+export function opportunityReport(overrides: Partial<OpportunityReport> = {}): OpportunityReport {
+  return {
+    scope_label: "Alle rekeningen",
+    period_start: "2026-01-01",
+    period_end: "2026-12-31",
+    last_transaction_date: "2026-12-31",
+    currency: "EUR",
+    total_yearly: "768.00",
+    dismissed_count: 1,
+    method: ["Periode: de laatste 12 volledige maanden met gegevens."],
+    opportunities: [
+      {
+        key: "category:6:2026-12",
+        kind: "category_above_baseline",
+        title: "Horeca: meer dan je gewoonlijk uitgeeft",
+        explanation: "De laatste 3 maanden gaf je gemiddeld € 120,00 per maand uit aan Horeca.",
+        confidence: "medium",
+        monthly_saving: "60.00",
+        yearly_saving: "720.00",
+        currency: "EUR",
+        evidence: [
+          { label: "December 2026", amount: "120.00", text: null },
+          { label: "Verschil per maand", amount: "60.00", text: null },
+        ],
+        link: "/transacties",
+        dismissed: false,
+      },
+      {
+        key: "price:3:17.99",
+        kind: "price_increase",
+        title: "Streamingdienst werd duurder",
+        explanation: "De laatste betaling was € 17,99, de vorige € 13,99.",
+        confidence: "high",
+        monthly_saving: "4.00",
+        yearly_saving: "48.00",
+        currency: "EUR",
+        evidence: [{ label: "Betalingen per jaar", amount: null, text: "12" }],
+        link: "/abonnementen",
+        dismissed: false,
+      },
+      {
+        key: "bankcosts:2026-12",
+        kind: "bank_costs",
+        title: "€ 48,00 bankkosten in 12 maanden",
+        explanation: "Vergelijk je bankformule.",
+        confidence: "low",
+        monthly_saving: null,
+        yearly_saving: null,
+        currency: "EUR",
+        evidence: [],
+        link: "/transacties",
+        dismissed: false,
+      },
+      {
+        key: "overlap:abc",
+        kind: "subscription_overlap",
+        title: "2 lopende betalingen in Abonnementen",
+        explanation: "Heb je ze allemaal nodig?",
+        confidence: "low",
+        monthly_saving: "10.99",
+        yearly_saving: "131.88",
+        currency: "EUR",
+        evidence: [],
+        link: "/abonnementen",
+        dismissed: true,
+      },
+    ],
     ...overrides,
   };
 }

@@ -41,11 +41,30 @@ export type ImportRecord = {
   created_at: string;
 };
 
+export type AccountKind = "checking" | "savings" | "joint" | "other";
+
+export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
+  checking: "Zichtrekening",
+  savings: "Spaarrekening",
+  joint: "Gezamenlijke rekening",
+  other: "Andere",
+};
+
+export const ACCOUNT_KIND_GROUPS: Record<AccountKind, string> = {
+  checking: "Zichtrekeningen",
+  savings: "Spaarrekeningen",
+  joint: "Gezamenlijke rekeningen",
+  other: "Andere rekeningen",
+};
+
 export type Account = {
   id: number;
   name: string | null;
   iban_masked: string;
   currency: string;
+  kind: AccountKind;
+  /** Verborgen rekeningen tellen niet mee in overzicht, budgetten, besparingen en Claude. */
+  is_hidden: boolean;
   provider: string;
   transaction_count: number;
   /** Decimale string, bv. "2519.55" */
@@ -186,8 +205,40 @@ export async function uploadImport(
   return (await res.json()) as ImportRecord;
 }
 
-export function fetchMonthlySummary(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
-  return getJson<MonthlySummary>("/summary/monthly", fetchImpl, baseUrl);
+/**
+ * Rekeningkeuze voor analyses: "" = alle zichtbare rekeningen, "kind:savings" = een soort,
+ * "account:3" = één rekening.
+ */
+export type AccountScope = string;
+
+export function scopeParams(scope: AccountScope = ""): {
+  account_id?: number;
+  account_kind?: string;
+} {
+  if (scope.startsWith("account:")) return { account_id: Number.parseInt(scope.slice(8), 10) };
+  if (scope.startsWith("kind:")) return { account_kind: scope.slice(5) };
+  return {};
+}
+
+/** Rekeningen die binnen een keuze vallen (zelfde regels als de backend). */
+export function accountsInScope(accounts: Account[], scope: AccountScope = ""): Account[] {
+  const { account_id, account_kind } = scopeParams(scope);
+  if (account_id !== undefined) return accounts.filter((a) => a.id === account_id);
+  if (account_kind) return accounts.filter((a) => a.kind === account_kind && !a.is_hidden);
+  return accounts.filter((a) => !a.is_hidden);
+}
+
+export const updateAccount = (
+  id: number,
+  changes: { name?: string | null; kind?: AccountKind; is_hidden?: boolean },
+) => sendJson<Account>("PATCH", `/accounts/${id}`, changes);
+
+export function fetchMonthlySummary(
+  scope: AccountScope = "",
+  fetchImpl: FetchImpl = fetch,
+  baseUrl: string = API_URL,
+) {
+  return getJson<MonthlySummary>(`/summary/monthly${query(scopeParams(scope))}`, fetchImpl, baseUrl);
 }
 
 // --- Authenticatie ----------------------------------------------------------------------------
@@ -227,6 +278,7 @@ export type TransactionPage = { items: Transaction[]; total: number; limit: numb
 
 export type TransactionFilters = {
   account_id?: number | null;
+  account_kind?: string;
   date_from?: string;
   date_to?: string;
   q?: string;
@@ -317,8 +369,11 @@ export type Recurring = {
   status: RecurringStatus;
 };
 
-export const fetchRecurring = (status?: RecurringStatus, fetchImpl: FetchImpl = fetch) =>
-  getJson<Recurring[]>(`/recurring${query({ status })}`, fetchImpl, API_URL);
+export const fetchRecurring = (
+  status?: RecurringStatus,
+  fetchImpl: FetchImpl = fetch,
+  scope: AccountScope = "",
+) => getJson<Recurring[]>(`/recurring${query({ status, ...scopeParams(scope) })}`, fetchImpl, API_URL);
 export const updateRecurring = (id: number, status: RecurringStatus) =>
   sendJson<Recurring>("PATCH", `/recurring/${id}`, { status });
 
@@ -346,8 +401,8 @@ export type BudgetStatus = {
 
 export const fetchBudgets = (fetchImpl: FetchImpl = fetch) =>
   getJson<Budget[]>("/budgets", fetchImpl, API_URL);
-export const fetchBudgetStatus = (month?: string, fetchImpl: FetchImpl = fetch) =>
-  getJson<BudgetStatus[]>(`/budgets/status${query({ month })}`, fetchImpl, API_URL);
+export const fetchBudgetStatus = (month?: string, scope: AccountScope = "", fetchImpl: FetchImpl = fetch) =>
+  getJson<BudgetStatus[]>(`/budgets/status${query({ month, ...scopeParams(scope) })}`, fetchImpl, API_URL);
 export const createBudget = (b: {
   category_id: number;
   amount: string;
@@ -394,10 +449,10 @@ export const deleteSavingsGoal = (id: number) => sendJson<void>("DELETE", `/savi
 export type MonthTotals = { month: string; income: string; expenses: string; net: string };
 export type Series = { currency: string; months: MonthTotals[]; data: DataFreshness };
 
-export const fetchSeries = (months = 12, fetchImpl: FetchImpl = fetch) =>
-  getJson<Series>(`/summary/series${query({ months })}`, fetchImpl, API_URL);
-export const fetchMonthSummary = (month?: string, fetchImpl: FetchImpl = fetch) =>
-  getJson<MonthlySummary>(`/summary/monthly${query({ month })}`, fetchImpl, API_URL);
+export const fetchSeries = (months = 12, scope: AccountScope = "", fetchImpl: FetchImpl = fetch) =>
+  getJson<Series>(`/summary/series${query({ months, ...scopeParams(scope) })}`, fetchImpl, API_URL);
+export const fetchMonthSummary = (month?: string, scope: AccountScope = "", fetchImpl: FetchImpl = fetch) =>
+  getJson<MonthlySummary>(`/summary/monthly${query({ month, ...scopeParams(scope) })}`, fetchImpl, API_URL);
 
 // --- Meldingen (Sprint 5) ---------------------------------------------------------------------
 export type Severity = "info" | "warning" | "error";
@@ -525,3 +580,38 @@ export const fetchSystemStatus = (fetchImpl: FetchImpl = fetch) =>
 export const runImportScan = () => sendJson<JobRun>("POST", "/system/import-scan");
 export const runBackup = () => sendJson<JobRun>("POST", "/system/backup");
 export const runRestoreTest = () => sendJson<JobRun>("POST", "/system/restore-test");
+
+// --- Besparingskansen (Sprint 6) ----------------------------------------------------------------
+export type Confidence = "high" | "medium" | "low";
+export type Evidence = { label: string; amount: string | null; text: string | null };
+export type Opportunity = {
+  key: string;
+  kind: string;
+  title: string;
+  explanation: string;
+  confidence: Confidence;
+  monthly_saving: string | null;
+  yearly_saving: string | null;
+  currency: string;
+  evidence: Evidence[];
+  link: string;
+  dismissed: boolean;
+};
+export type OpportunityReport = {
+  scope_label: string;
+  period_start: string | null;
+  period_end: string | null;
+  last_transaction_date: string | null;
+  currency: string;
+  total_yearly: string;
+  opportunities: Opportunity[];
+  dismissed_count: number;
+  method: string[];
+};
+
+export const fetchOpportunities = (scope: AccountScope = "", fetchImpl: FetchImpl = fetch) =>
+  getJson<OpportunityReport>(`/savings/opportunities${query(scopeParams(scope))}`, fetchImpl, API_URL);
+export const dismissOpportunity = (key: string) =>
+  sendJson<{ updated: number }>("POST", "/savings/opportunities/dismiss", { key });
+export const restoreOpportunity = (key: string) =>
+  sendJson<{ updated: number }>("POST", "/savings/opportunities/restore", { key });

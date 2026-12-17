@@ -10,7 +10,7 @@ from app.models.finance import (
     RecurringTransaction,
     SavingsGoal,
 )
-from app.models.system import JobRun, Notification, Report
+from app.models.system import InsightDismissal, JobRun, Notification, Report
 
 __all__ = [
     "Account",
@@ -22,6 +22,7 @@ __all__ = [
     "CategorizationRule",
     "Category",
     "Import",
+    "InsightDismissal",
     "JobRun",
     "Notification",
     "RecurringTransaction",

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ImportIssueOut(BaseModel):
@@ -30,11 +30,16 @@ class ImportOut(BaseModel):
     created_at: datetime
 
 
+AccountKind = Literal["checking", "savings", "joint", "other"]
+
+
 class AccountOut(BaseModel):
     id: int
     name: str | None
     iban_masked: str
     currency: str
+    kind: AccountKind
+    is_hidden: bool
     provider: str
     transaction_count: int
     last_balance: Decimal | None
@@ -70,3 +75,19 @@ class TransactionPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class AccountUpdate(BaseModel):
+    """Lokale instellingen van een rekening; verandert niets bij de bank."""
+
+    name: str | None = Field(default=None, max_length=100)
+    kind: AccountKind | None = None
+    is_hidden: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        return value or None

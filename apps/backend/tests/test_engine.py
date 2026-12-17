@@ -13,9 +13,11 @@ from app.analytics.categorization import categorize
 from app.analytics.engine import process_all
 from app.analytics.recurring import classify, next_expected, normalize_description
 from app.analytics.savings import goal_progress, months_between
+from app.analytics.scope import AccountScope, ScopeError, resolve_scope
 from app.analytics.summaries import add_months, monthly_series, monthly_summary
 from app.imports.kbc import KbcCsvAdapter
 from app.models import (
+    Account,
     Budget,
     CategorizationRule,
     Category,
@@ -284,8 +286,37 @@ def test_monthly_summary_per_account(december: Session) -> None:
     savings_id = december.scalar(
         select(Transaction.account_id).where(Transaction.description == "VAN ZICHT")
     )
-    s = monthly_summary(december, date(2026, 12, 1), account_id=savings_id)
+    s = monthly_summary(december, date(2026, 12, 1), scope=AccountScope((savings_id,)))
     assert (s.income, s.expenses, s.transfers) == (D("0.00"), D("0.00"), D("500.00"))
+
+
+@pytest.mark.db
+def test_scope_hidden_and_kind(december: Session) -> None:
+    main_id, savings_id = (
+        december.scalar(select(Transaction.account_id).where(Transaction.description == d))
+        for d in ("HUUR", "VAN ZICHT")
+    )
+    main = december.get(Account, main_id)
+    savings = december.get(Account, savings_id)
+    savings.kind = "savings"
+    december.commit()
+
+    by_kind = resolve_scope(december, kind="savings")
+    assert by_kind.account_ids == (savings_id,) and by_kind.label == "Spaarrekeningen"
+    s = monthly_summary(december, date(2026, 12, 1), scope=by_kind)
+    assert s.transaction_count == 1
+
+    # Verborgen rekening telt niet mee in de standaardkeuze, wel als ze expliciet gekozen wordt.
+    main.is_hidden = True
+    december.commit()
+    assert monthly_summary(december, date(2026, 12, 1)).transaction_count == 1
+    explicit = resolve_scope(december, account_ids=[main_id])
+    assert monthly_summary(december, date(2026, 12, 1), scope=explicit).expenses == D("925.30")
+    assert resolve_scope(december, kind="checking").account_ids == ()
+    with pytest.raises(ScopeError):
+        resolve_scope(december, account_ids=[999999])
+    with pytest.raises(ScopeError):
+        resolve_scope(december, kind="crypto")
 
 
 @pytest.mark.db

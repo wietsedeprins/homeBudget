@@ -140,4 +140,18 @@ export const TOOLS: ToolDefinition[] = [
     input: { month: month.optional() },
     params: pick("month"),
   },
+  {
+    name: "get_savings_opportunities",
+    title: "Besparingskansen",
+    description:
+      "Berekende besparingskansen over de laatste 12 volledige maanden: dubbele of overlappende " +
+      "abonnementen, prijsstijgingen, categorieën boven je eigen gemiddelde en bankkosten. Elke " +
+      "kans heeft een besparing per maand/jaar, een zekerheid (confidence) en de onderbouwing in " +
+      "cijfers (evidence). Verzin geen andere besparingen of bedragen; verborgen rekeningen en " +
+      "door de gebruiker verborgen kansen zitten er niet in." +
+      COMMON,
+    path: "/mcp/savings-opportunities",
+    input: {},
+    params: () => ({}),
+  },
 ];

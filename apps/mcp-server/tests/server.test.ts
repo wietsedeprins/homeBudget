@@ -39,6 +39,7 @@ describe("toolset", () => {
         "get_financial_insights",
         "get_monthly_summary",
         "get_recurring_payments",
+        "get_savings_opportunities",
         "get_savings_progress",
         "get_spending_by_category",
         "get_transactions",

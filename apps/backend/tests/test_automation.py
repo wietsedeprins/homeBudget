@@ -359,7 +359,7 @@ class TestBackups:
         raw = path.read_bytes()
         assert b"NETFLIX" not in raw and b"Boodschappen" not in raw
         manifest, dump = backup.read_backup(path, pg_backup)
-        assert manifest["revision"] == "0006"
+        assert manifest["revision"] == "0007"  # huidige migratiekop
         assert manifest["counts"]["transactions"] == 9
         assert manifest["secret_key_fingerprint"] == backup.key_fingerprint(pg_backup)
         assert dump.startswith(b"PGDMP")
