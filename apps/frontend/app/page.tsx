@@ -1,4 +1,5 @@
 import { BackendStatus } from "@/components/BackendStatus";
+import { DashboardPanels } from "@/features/overview/DashboardPanels";
 import { OverviewData } from "@/features/overview/OverviewData";
 
 export default function OverviewPage() {
@@ -9,6 +10,7 @@ export default function OverviewPage() {
         <BackendStatus />
       </header>
       <OverviewData />
+      <DashboardPanels />
     </>
   );
 }

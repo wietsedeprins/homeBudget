@@ -8,8 +8,8 @@ from app.db.session import get_session
 from app.main import create_app
 
 
-def test_liveness(client: TestClient) -> None:
-    response = client.get("/health")
+def test_liveness(anon_client: TestClient) -> None:
+    response = anon_client.get("/health")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
@@ -35,9 +35,9 @@ def test_readiness_reports_unavailable_without_database() -> None:
 
 @pytest.mark.db
 @pytest.mark.usefixtures("database")
-def test_readiness_with_database(client: TestClient, alembic_config: Config) -> None:
+def test_readiness_with_database(anon_client: TestClient, alembic_config: Config) -> None:
     head = ScriptDirectory.from_config(alembic_config).get_current_head()
-    response = client.get("/health/ready")
+    response = anon_client.get("/health/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "ok", "migration_revision": head}
 

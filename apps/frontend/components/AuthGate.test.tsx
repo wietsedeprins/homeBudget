@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { type AuthStatus, UNAUTHORIZED_EVENT } from "@/lib/api";
+
+import { AuthGate } from "./AuthGate";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+
+const OUT: AuthStatus = { setup_required: false, authenticated: false, username: null };
+const IN: AuthStatus = { setup_required: false, authenticated: true, username: "wietse" };
+
+function makeApi(initial: AuthStatus) {
+  return {
+    status: vi.fn().mockResolvedValue(initial),
+    login: vi.fn().mockResolvedValue(IN),
+    setup: vi.fn().mockResolvedValue(IN),
+    logout: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function fill(label: RegExp, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+describe("AuthGate", () => {
+  it("toont de app pas na aanmelden", async () => {
+    const api = makeApi(OUT);
+    render(<AuthGate api={api}>geheime inhoud</AuthGate>);
+    expect(await screen.findByRole("button", { name: "Aanmelden" })).toBeInTheDocument();
+    expect(screen.queryByText("geheime inhoud")).not.toBeInTheDocument();
+    fill(/Gebruikersnaam/, " wietse ");
+    fill(/^Wachtwoord/, "correct-horse-battery");
+    fireEvent.click(screen.getByRole("button", { name: "Aanmelden" }));
+    expect(await screen.findByText("geheime inhoud")).toBeInTheDocument();
+    expect(api.login).toHaveBeenCalledWith({ username: "wietse", password: "correct-horse-battery" });
+  });
+
+  it("vraagt bij de eerste start een account aan te maken en controleert de herhaling", async () => {
+    const api = makeApi({ ...OUT, setup_required: true });
+    render(<AuthGate api={api}>inhoud</AuthGate>);
+    expect(await screen.findByText(/niet je KBC-login/)).toBeInTheDocument();
+    fill(/Gebruikersnaam/, "wietse");
+    fill(/^Wachtwoord/, "correct-horse-battery");
+    fill(/Herhaal/, "iets-anders-123");
+    fireEvent.click(screen.getByRole("button", { name: "Account aanmaken" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("komen niet overeen");
+    expect(api.setup).not.toHaveBeenCalled();
+  });
+
+  it("toont de foutmelding van de server", async () => {
+    const api = makeApi(OUT);
+    api.login.mockRejectedValue(new Error("Gebruikersnaam of wachtwoord onjuist."));
+    render(<AuthGate api={api}>inhoud</AuthGate>);
+    await screen.findByLabelText(/Gebruikersnaam/);
+    fill(/Gebruikersnaam/, "x");
+    fill(/^Wachtwoord/, "y");
+    fireEvent.click(screen.getByRole("button", { name: "Aanmelden" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("onjuist");
+  });
+
+  it("controleert opnieuw bij een verlopen sessie en kan afmelden", async () => {
+    const api = makeApi(IN);
+    render(<AuthGate api={api}>inhoud</AuthGate>);
+    expect(await screen.findByText("inhoud")).toBeInTheDocument();
+    api.status.mockResolvedValue(OUT);
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    expect(await screen.findByRole("button", { name: "Aanmelden" })).toBeInTheDocument();
+
+    api.status.mockResolvedValue(IN);
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    fireEvent.click(await screen.findByRole("button", { name: "Afmelden" }));
+    await waitFor(() => expect(api.logout).toHaveBeenCalled());
+  });
+
+  it("meldt een onbereikbare backend", async () => {
+    const api = makeApi(OUT);
+    api.status.mockRejectedValue(new TypeError("fetch failed"));
+    render(<AuthGate api={api}>inhoud</AuthGate>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("niet bereikbaar");
+  });
+});

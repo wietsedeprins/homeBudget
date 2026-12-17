@@ -3,16 +3,40 @@
 Voorbeelden (in Docker):
     docker compose exec backend python -m app.cli import /data/imports/kbc-2026-12.csv
     docker compose exec backend python -m app.cli process
+    docker compose exec backend python -m app.cli set-password <gebruikersnaam>
 """
 
 import argparse
+import getpass
 import sys
 from pathlib import Path
 
 from app.analytics.engine import process_all
 from app.db.session import _session_factory
 from app.imports import ADAPTERS, get_adapter
+from app.services.auth import PasswordTooWeakError, set_password
 from app.services.importer import import_file
+
+
+def _set_password(username: str) -> int:
+    """Gebruiker aanmaken of wachtwoord resetten; vraagt het wachtwoord interactief."""
+    password = getpass.getpass("Nieuw wachtwoord: ")
+    if password != getpass.getpass("Herhaal wachtwoord: "):
+        print("De wachtwoorden komen niet overeen.", file=sys.stderr)
+        return 1
+    with _session_factory()() as session:
+        try:
+            _, created = set_password(session, username, password)
+        except PasswordTooWeakError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        session.commit()
+    print(
+        f"Gebruiker '{username}' aangemaakt."
+        if created
+        else f"Wachtwoord van '{username}' gewijzigd; bestaande sessies zijn afgemeld."
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +46,12 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("files", nargs="+", type=Path)
     imp.add_argument("--provider", default="kbc_csv", choices=sorted(ADAPTERS))
     sub.add_parser("process", help="categorieën en terugkerende betalingen herberekenen")
+    pw = sub.add_parser("set-password", help="gebruiker aanmaken of wachtwoord resetten")
+    pw.add_argument("username")
     args = parser.parse_args(argv)
+
+    if args.command == "set-password":
+        return _set_password(args.username)
 
     if args.command == "process":
         with _session_factory()() as session:

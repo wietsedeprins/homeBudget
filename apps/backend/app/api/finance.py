@@ -367,6 +367,9 @@ def create_goal(body: SavingsGoalCreate, session: SessionDep) -> SavingsGoalOut:
 def update_goal(goal_id: int, body: SavingsGoalUpdate, session: SessionDep) -> SavingsGoalOut:
     goal = _get_or_404(session, SavingsGoal, goal_id, "Spaardoel")
     changes = body.model_dump(exclude_unset=True)
+    for required in ("name", "target_amount"):
+        if required in changes and changes[required] is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{required} is verplicht")
     _check_account(session, changes.get("account_id"))
     if changes.get("manual_amount") is not None and changes["manual_amount"] < 0:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Bedrag moet 0 of meer zijn")

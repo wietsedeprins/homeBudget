@@ -91,7 +91,7 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** Sprint 2 afgerond. Volgende: Sprint 3 (Dashboard).
+**Huidige status:** Sprint 3 afgerond. Volgende: Sprint 4 (Claude MCP).
 
 ## Commando's
 
@@ -129,3 +129,8 @@ npm run dev | npm test | npm run typecheck | npm run build
 - Rekenmotor in `app/analytics/`; na wijzigingen aan regels/categorieën `process_all()` aanroepen.
   Manuele categorieën (`category_source='manual'`) nooit automatisch overschrijven.
 - Nieuwe systeemcategorieën/-regels alleen via een Alembic-migratie.
+- Authenticatie: nieuwe routers met data krijgen `dependencies=[Depends(require_user)]` in `app/main.py`
+  (`test_all_data_routes_require_login` bewaakt dit). In tests is `client` aangemeld, `anon_client` niet.
+- Frontend praat met de backend via `/api/backend/*` (`lib/proxy.ts`), nooit rechtstreeks met poort 8000.
+  Grafieken: `toChartValue()` enkel voor afmetingen; tonen altijd met `formatAmount()`.
+- Pagina's in `features/<naam>/`, met een injecteerbare `api`-prop voor tests en fictieve data uit `tests/fixtures.ts`.

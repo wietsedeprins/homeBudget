@@ -1,9 +1,14 @@
-/** Client voor de FinanceOS-backend. Enkel lezen, plus het uploaden van exportbestanden. */
+/**
+ * Client voor de FinanceOS-backend. De browser praat via de eigen frontend (`/api/backend`),
+ * die doorstuurt naar de backend; zo blijft de sessiecookie HttpOnly en SameSite=Strict.
+ * Er bestaat geen enkele actie richting de bank: wijzigingen gelden enkel lokale gegevens
+ * (categorieën, regels, budgetten, spaardoelen).
+ */
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(
-  /\/+$/,
-  "",
-);
+export const API_URL = "/api/backend";
+
+/** Event dat afgevuurd wordt als de sessie verlopen is (de AuthGate toont dan de login). */
+export const UNAUTHORIZED_EVENT = "financeos:unauthorized";
 
 export type ReadinessStatus = {
   status: "ok" | "unavailable";
@@ -90,18 +95,55 @@ type FetchImpl = typeof fetch;
 
 async function getJson<T>(path: string, fetchImpl: FetchImpl, baseUrl: string): Promise<T> {
   const res = await fetchImpl(`${baseUrl}${path}`, { cache: "no-store" });
-  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  if (!res.ok) throw await apiError(res);
   return (await res.json()) as T;
+}
+
+async function apiError(res: Response): Promise<ApiError> {
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return new ApiError(await errorMessage(res), res.status);
 }
 
 async function errorMessage(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { detail?: unknown };
     if (typeof body.detail === "string") return body.detail;
+    if (Array.isArray(body.detail)) return "Ongeldige invoer.";
   } catch {
     // geen JSON
   }
   return `Serverfout (${res.status})`;
+}
+
+/** Wijzigend verzoek met JSON-body; geeft `undefined` terug bij 204. */
+export async function sendJson<T>(
+  method: "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+  fetchImpl: FetchImpl = fetch,
+  baseUrl: string = API_URL,
+): Promise<T> {
+  const res = await fetchImpl(`${baseUrl}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!res.ok) throw await apiError(res);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** Querystring zonder lege waarden. */
+export function query(params: Record<string, string | number | boolean | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "" || value === false) continue;
+    qs.set(key, String(value));
+  }
+  const text = qs.toString();
+  return text ? `?${text}` : "";
 }
 
 export async function fetchBackendState(
@@ -137,10 +179,219 @@ export async function uploadImport(
   form.append("file", file);
   form.append("provider", "kbc_csv");
   const res = await fetchImpl(`${baseUrl}/imports`, { method: "POST", body: form });
-  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  if (!res.ok) throw await apiError(res);
   return (await res.json()) as ImportRecord;
 }
 
 export function fetchMonthlySummary(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
   return getJson<MonthlySummary>("/summary/monthly", fetchImpl, baseUrl);
 }
+
+// --- Authenticatie ----------------------------------------------------------------------------
+export type AuthStatus = { setup_required: boolean; authenticated: boolean; username: string | null };
+export type Credentials = { username: string; password: string };
+
+export const fetchAuthStatus = (fetchImpl: FetchImpl = fetch) =>
+  getJson<AuthStatus>("/auth/status", fetchImpl, API_URL);
+export const setupUser = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/setup", c);
+export const login = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/login", c);
+export const logout = () => sendJson<void>("POST", "/auth/logout");
+
+// --- Verrichtingen ----------------------------------------------------------------------------
+export type Transaction = {
+  id: number;
+  account_id: number;
+  booking_date: string;
+  value_date: string | null;
+  description: string;
+  counterparty: string | null;
+  counterparty_iban_masked: string | null;
+  structured_reference: string | null;
+  free_message: string | null;
+  amount: string;
+  balance_after: string | null;
+  currency: string;
+  transaction_type: "credit" | "debit";
+  source: string;
+  import_id: number;
+  category_id: number | null;
+  category_source: "rule" | "manual" | "internal" | null;
+  is_recurring: boolean;
+  recurring_id: number | null;
+};
+
+export type TransactionPage = { items: Transaction[]; total: number; limit: number; offset: number };
+
+export type TransactionFilters = {
+  account_id?: number | null;
+  date_from?: string;
+  date_to?: string;
+  q?: string;
+  category_id?: number | null;
+  uncategorized?: boolean;
+  recurring?: boolean;
+  limit?: number;
+  offset?: number;
+};
+
+export const fetchTransactions = (filters: TransactionFilters = {}, fetchImpl: FetchImpl = fetch) =>
+  getJson<TransactionPage>(`/transactions${query(filters)}`, fetchImpl, API_URL);
+
+export const setTransactionCategory = (id: number, categoryId: number | null, createRule = false) =>
+  sendJson<Transaction>("PATCH", `/transactions/${id}`, {
+    category_id: categoryId,
+    create_rule: createRule,
+  });
+
+// --- Categorieën en regels --------------------------------------------------------------------
+export type CategoryKind = "income" | "expense" | "transfer";
+export type Category = {
+  id: number;
+  name: string;
+  kind: CategoryKind;
+  color: string | null;
+  is_system: boolean;
+};
+
+export type RuleField = "description" | "counterparty" | "counterparty_iban" | "free_message";
+export type MatchType = "contains" | "equals" | "starts_with" | "word";
+export type AmountSign = "any" | "credit" | "debit";
+export type Rule = {
+  id: number;
+  category_id: number;
+  field: RuleField;
+  match_type: MatchType;
+  pattern: string;
+  amount_sign: AmountSign;
+  priority: number;
+  is_active: boolean;
+  is_system: boolean;
+};
+export type RuleInput = {
+  category_id: number;
+  field: RuleField;
+  match_type: MatchType;
+  pattern: string;
+  amount_sign: AmountSign;
+  priority: number;
+};
+
+export const fetchCategories = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Category[]>("/categories", fetchImpl, API_URL);
+export const createCategory = (c: { name: string; kind: CategoryKind; color?: string | null }) =>
+  sendJson<Category>("POST", "/categories", c);
+export const updateCategory = (id: number, c: { name?: string; color?: string | null }) =>
+  sendJson<Category>("PATCH", `/categories/${id}`, c);
+export const deleteCategory = (id: number) => sendJson<void>("DELETE", `/categories/${id}`);
+
+export const fetchRules = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Rule[]>("/rules", fetchImpl, API_URL);
+export const createRule = (r: RuleInput) => sendJson<Rule>("POST", "/rules", r);
+export const updateRule = (
+  id: number,
+  r: { category_id?: number; priority?: number; is_active?: boolean },
+) => sendJson<Rule>("PATCH", `/rules/${id}`, r);
+export const deleteRule = (id: number) => sendJson<void>("DELETE", `/rules/${id}`);
+
+// --- Terugkerende betalingen ------------------------------------------------------------------
+export type Frequency = "weekly" | "monthly" | "quarterly" | "yearly";
+export type RecurringStatus = "detected" | "confirmed" | "ignored";
+export type Recurring = {
+  id: number;
+  account_id: number;
+  name: string;
+  category_id: number | null;
+  frequency: Frequency;
+  average_amount: string;
+  last_amount: string;
+  previous_amount: string | null;
+  price_changed: boolean;
+  currency: string;
+  occurrences: number;
+  first_date: string;
+  last_date: string;
+  next_expected_date: string;
+  status: RecurringStatus;
+};
+
+export const fetchRecurring = (status?: RecurringStatus, fetchImpl: FetchImpl = fetch) =>
+  getJson<Recurring[]>(`/recurring${query({ status })}`, fetchImpl, API_URL);
+export const updateRecurring = (id: number, status: RecurringStatus) =>
+  sendJson<Recurring>("PATCH", `/recurring/${id}`, { status });
+
+// --- Budgetten ---------------------------------------------------------------------------------
+export type Budget = {
+  id: number;
+  category_id: number;
+  amount: string;
+  currency: string;
+  start_month: string;
+  end_month: string | null;
+};
+export type BudgetStatus = {
+  budget_id: number;
+  category_id: number;
+  category_name: string;
+  month: string;
+  currency: string;
+  amount: string;
+  spent: string;
+  remaining: string;
+  percent_used: string;
+  status: "ok" | "warning" | "over";
+};
+
+export const fetchBudgets = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Budget[]>("/budgets", fetchImpl, API_URL);
+export const fetchBudgetStatus = (month?: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<BudgetStatus[]>(`/budgets/status${query({ month })}`, fetchImpl, API_URL);
+export const createBudget = (b: {
+  category_id: number;
+  amount: string;
+  start_month: string;
+  end_month?: string | null;
+}) => sendJson<Budget>("POST", "/budgets", b);
+export const updateBudget = (id: number, b: { amount?: string; end_month?: string | null }) =>
+  sendJson<Budget>("PATCH", `/budgets/${id}`, b);
+export const deleteBudget = (id: number) => sendJson<void>("DELETE", `/budgets/${id}`);
+
+// --- Spaardoelen ------------------------------------------------------------------------------
+export type SavingsGoal = {
+  id: number;
+  name: string;
+  target_amount: string;
+  currency: string;
+  target_date: string | null;
+  account_id: number | null;
+  current_amount: string;
+  source: "account" | "manual" | "none";
+  as_of: string | null;
+  remaining: string;
+  percent: string;
+  months_left: number | null;
+  required_per_month: string | null;
+};
+export type SavingsGoalInput = {
+  name: string;
+  target_amount: string;
+  target_date: string | null;
+  account_id: number | null;
+  manual_amount: string | null;
+};
+
+export const fetchSavingsGoals = (fetchImpl: FetchImpl = fetch) =>
+  getJson<SavingsGoal[]>("/savings-goals", fetchImpl, API_URL);
+export const createSavingsGoal = (g: SavingsGoalInput) =>
+  sendJson<SavingsGoal>("POST", "/savings-goals", g);
+export const updateSavingsGoal = (id: number, g: Partial<SavingsGoalInput>) =>
+  sendJson<SavingsGoal>("PATCH", `/savings-goals/${id}`, g);
+export const deleteSavingsGoal = (id: number) => sendJson<void>("DELETE", `/savings-goals/${id}`);
+
+// --- Maandreeks -------------------------------------------------------------------------------
+export type MonthTotals = { month: string; income: string; expenses: string; net: string };
+export type Series = { currency: string; months: MonthTotals[]; data: DataFreshness };
+
+export const fetchSeries = (months = 12, fetchImpl: FetchImpl = fetch) =>
+  getJson<Series>(`/summary/series${query({ months })}`, fetchImpl, API_URL);
+export const fetchMonthSummary = (month?: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<MonthlySummary>(`/summary/monthly${query({ month })}`, fetchImpl, API_URL);

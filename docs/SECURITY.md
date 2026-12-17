@@ -50,5 +50,24 @@ zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer 
   er komt geen enkele schrijfactie richting de bank bij.
 - Logs van de nabewerking bevatten enkel tellingen.
 
-Nog te doen: authenticatie van de webinterface (vóór gebruik met echte data, uiterlijk Sprint 3),
-versleutelde back-ups (Sprint 5).
+## Maatregelen Sprint 3 (webinterface)
+
+- **Aanmelden verplicht**: alle data-endpoints vereisen een sessie (`require_user`); enkel
+  `/health*` en `/auth/*` zijn open. Een test controleert dit voor elke route.
+- Eén lokale gebruiker, aangemaakt bij de eerste start (`POST /auth/setup`, kan enkel zolang er
+  geen gebruiker is) of via `python -m app.cli set-password <naam>` (ook om te resetten; alle
+  sessies vervallen dan). Dit is een FinanceOS-account, nooit de KBC-login.
+- Wachtwoorden: scrypt (n=2^15, r=8, p=1, 16 bytes zout), minstens 12 tekens; onbekende
+  gebruikersnamen kosten even veel tijd als een fout wachtwoord.
+- Sessies: willekeurig token (32 bytes) in een cookie `HttpOnly`, `SameSite=Strict`, `Path=/`;
+  in de database staat enkel de SHA-256 van het token, met vervaldatum
+  (`FINANCEOS_SESSION_HOURS`, standaard 12). `FINANCEOS_COOKIE_SECURE=true` achter HTTPS.
+- Na 5 mislukte pogingen wordt een gebruikersnaam een minuut geblokkeerd (`429`).
+- CSRF: naast `SameSite=Strict` weigeren backend en frontend-proxy wijzigende verzoeken met een
+  vreemde `Origin`.
+- De browser praat enkel met de frontend (`/api/backend/*`); die stuurt door naar de backend
+  met een beperkte set headers (cookie, content-type, accept) en weigert paden met `..` of
+  andere speciale tekens. CORS is daardoor niet nodig voor de webinterface.
+- Audit-log voor het aanmaken van de gebruiker en wachtwoordwijzigingen (zonder details).
+
+Nog te doen: API-token voor de MCP-server (Sprint 4), versleutelde back-ups (Sprint 5).

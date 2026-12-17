@@ -78,8 +78,24 @@ def database(alembic_config: Config) -> Iterator[None]:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def anon_client() -> Iterator[TestClient]:
+    """Client zonder sessie (voor health- en authenticatietests)."""
+    from app.api.auth import throttle
+
+    throttle.reset()
     with TestClient(create_app()) as c:
+        yield c
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    """Client die als aangemelde testgebruiker werkt (authenticatie zelf: test_auth.py)."""
+    from app.api.deps import require_user
+    from app.models import User
+
+    app = create_app()
+    app.dependency_overrides[require_user] = lambda: User(id=0, username="test")
+    with TestClient(app) as c:
         yield c
 
 
@@ -90,7 +106,8 @@ def clean_db(database: None) -> Iterator[None]:
         conn.execute(
             text(
                 "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs, "
-                "recurring_transactions, budgets, savings_goals RESTART IDENTITY CASCADE"
+                "recurring_transactions, budgets, savings_goals, users, user_sessions "
+                "RESTART IDENTITY CASCADE"
             )
         )
         # Standaardcategorieën en -regels (uit migratie 0003) blijven; de rest gaat weg.
