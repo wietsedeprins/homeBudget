@@ -12,6 +12,7 @@ const account = (over: Partial<Account>): Account => ({
   currency: "EUR",
   kind: "checking",
   is_hidden: false,
+  low_balance_threshold: null,
   provider: "kbc_csv",
   transaction_count: 5,
   last_balance: "2519.55",

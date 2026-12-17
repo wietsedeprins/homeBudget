@@ -40,6 +40,7 @@ class AccountOut(BaseModel):
     currency: str
     kind: AccountKind
     is_hidden: bool
+    low_balance_threshold: Decimal | None
     provider: str
     transaction_count: int
     last_balance: Decimal | None
@@ -83,6 +84,10 @@ class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=100)
     kind: AccountKind | None = None
     is_hidden: bool | None = None
+    # null = standaard (€ 0). Negatief mag, bv. bij een kredietlijn.
+    low_balance_threshold: Decimal | None = Field(
+        default=None, ge=-1_000_000, le=1_000_000, decimal_places=2
+    )
 
     @field_validator("name")
     @classmethod

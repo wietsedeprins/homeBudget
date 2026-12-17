@@ -18,6 +18,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.analytics.budgets import BudgetStatus, budget_status
+from app.analytics.forecast import HORIZONS, cashflow_forecast
 from app.analytics.insights import monthly_insights
 from app.analytics.opportunities import savings_opportunities
 from app.analytics.savings import SavingsProgress, all_progress
@@ -34,6 +35,10 @@ from app.schemas.mcp import (
     BalancesOut,
     BudgetItem,
     BudgetsOutMcp,
+    CashflowAccountItem,
+    CashflowBalancePoint,
+    CashflowEventItem,
+    CashflowForecastOut,
     CategoryAmount,
     CategorySpending,
     CurrencyTotal,
@@ -462,6 +467,74 @@ def savings_opportunities_mcp(session: SessionDep, token: TokenDep) -> SavingsOp
         ],
         method=report.method,
         instructions=SAVINGS_INSTRUCTIONS,
+    )
+
+
+CASHFLOW_INSTRUCTIONS = (
+    "Bespreek deze cashflowvoorspelling in het Nederlands. Het is een prognose op basis van "
+    "het laatst geïmporteerde saldo, herkende terugkerende bedragen en het gemiddelde van de "
+    "variabele uitgaven, geen zekerheid en geen live saldo. Neem bedragen en datums letterlijk "
+    "over; reken niets zelf uit. Vermeld het vertrekpunt (start_date) en de datum van de "
+    "laatste import. Is is_stale waar, zeg dan dat de gegevens verouderd zijn. Stel geen "
+    "betalingen, overschrijvingen, leningen of beleggingen voor."
+)
+MAX_UPCOMING = 30
+
+
+@router.get("/cashflow-forecast", response_model=CashflowForecastOut)
+def cashflow_forecast_mcp(
+    session: SessionDep,
+    token: TokenDep,
+    days: Annotated[int, Query(description="Horizon: 30, 60 of 90 dagen")] = 90,
+) -> CashflowForecastOut:
+    """Verwacht saldo van alle zichtbare rekeningen; per rekening enkel naam of laatste cijfers."""
+    _log(token, "cashflow_forecast")
+    if days not in HORIZONS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Kies 30, 60 of 90 dagen.")
+    report = cashflow_forecast(session, ALL_VISIBLE, days)
+    weekly = report.points[::7]
+    if report.points and weekly[-1] != report.points[-1]:
+        weekly.append(report.points[-1])
+    return CashflowForecastOut(
+        meta=_meta(session, report.start_date, report.end_date),
+        horizon_days=report.horizon_days,
+        currency=report.currency,
+        start_date=report.start_date,
+        end_date=report.end_date,
+        start_balance=report.start_balance,
+        expected_income=report.expected_income,
+        expected_fixed=report.expected_fixed,
+        expected_variable=report.expected_variable,
+        end_balance=report.end_balance,
+        lowest_balance=report.lowest_balance,
+        lowest_date=report.lowest_date,
+        is_stale=report.is_stale,
+        weekly_balances=[CashflowBalancePoint(date=p.date, balance=p.balance) for p in weekly],
+        accounts=[
+            CashflowAccountItem(
+                account=a.label,
+                kind=a.kind,
+                start_date=a.start_date,
+                start_balance=a.start_balance,
+                expected_income=a.expected_income,
+                expected_fixed=a.expected_fixed,
+                expected_variable=a.expected_variable,
+                end_balance=a.end_balance,
+                lowest_balance=a.lowest_balance,
+                lowest_date=a.lowest_date,
+                threshold=a.threshold,
+                below_threshold_from=a.below_threshold_date,
+            )
+            for a in report.accounts
+        ],
+        upcoming=[
+            CashflowEventItem(date=e.date, account=e.account_label, name=e.name, amount=e.amount)
+            for e in report.events[:MAX_UPCOMING]
+        ],
+        upcoming_total=len(report.events),
+        skipped_accounts=[f"{s.label}: {s.reason}" for s in report.skipped],
+        method=report.method,
+        instructions=CASHFLOW_INSTRUCTIONS,
     )
 
 

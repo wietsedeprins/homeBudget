@@ -40,6 +40,7 @@ describe("toolset", () => {
         "get_monthly_summary",
         "get_recurring_payments",
         "get_savings_opportunities",
+        "get_cashflow_forecast",
         "get_savings_progress",
         "get_spending_by_category",
         "get_transactions",
@@ -86,6 +87,19 @@ describe("toolset", () => {
     const tooMany = await client.callTool({ name: "get_transactions", arguments: { limit: 500 } });
     expect(tooMany.isError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("cashflowvoorspelling: enkel 30, 60 of 90 dagen", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(json(200, { end_balance: "7282.01" })));
+    const client = await connect(fetchMock);
+    const ok = await client.callTool({ name: "get_cashflow_forecast", arguments: { days: 30 } });
+    expect(ok.isError).toBeFalsy();
+    expect(String((fetchMock.mock.calls[0] as unknown as [URL])[0])).toBe(
+      "http://127.0.0.1:8000/mcp/cashflow-forecast?days=30",
+    );
+    const bad = await client.callTool({ name: "get_cashflow_forecast", arguments: { days: 45 } });
+    expect(bad.isError).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("geeft nette foutmeldingen zonder token", async () => {

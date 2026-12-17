@@ -28,6 +28,10 @@ from app.services.notifications import mark_read, notify, unread_count
 from app.services.reports import ensure_previous_month_report
 from tests.kbc_builder import MAIN, Row, build
 
+HEAD_REVISION = max(
+    p.name.split("_")[0] for p in (Path(__file__).parents[1] / "alembic" / "versions").glob("0*.py")
+)
+
 PASSPHRASE = "een-lange-fictieve-wachtwoordzin"
 IBAN = re.compile(r"BE\d{2}")
 
@@ -359,7 +363,7 @@ class TestBackups:
         raw = path.read_bytes()
         assert b"NETFLIX" not in raw and b"Boodschappen" not in raw
         manifest, dump = backup.read_backup(path, pg_backup)
-        assert manifest["revision"] == "0007"  # huidige migratiekop
+        assert manifest["revision"] == HEAD_REVISION  # huidige migratiekop
         assert manifest["counts"]["transactions"] == 9
         assert manifest["secret_key_fingerprint"] == backup.key_fingerprint(pg_backup)
         assert dump.startswith(b"PGDMP")

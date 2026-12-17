@@ -91,9 +91,10 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 | 6 – Besparingen & rekeningen | Besparingskansen met onderbouwing, rekeningbeheer (soort, verbergen), filter per rekening | Versie 1.1 |
+| 7 – Cashflowvoorspelling | Verwacht saldo 30/60/90 dagen, drempel per rekening, waarschuwingen, MCP-tool | Versie 1.2 |
 
-**Huidige status:** Sprint 6 afgerond – versie 1.1. Nieuwe wensen als losse verbeteringen of een volgende sprint
-(kandidaten uit het ontwerp, versie 2: cashflowvoorspelling, gezinsanalyse, extra banken, Open Banking).
+**Huidige status:** Sprint 7 afgerond – versie 1.2. Nieuwe wensen als losse verbeteringen of een volgende sprint
+(kandidaten uit het ontwerp, versie 2: gezinsanalyse, extra banken, Open Banking).
 
 ## Commando's
 
@@ -161,3 +162,7 @@ npm run dev | npm test | npm run typecheck | npm run build
   MCP-endpoints filteren altijd op een scope zodat verborgen rekeningen buiten blijven.
 - Besparingskansen in `app/analytics/opportunities.py`: elke kans heeft een stabiele `key`, een
   uitleg en `evidence` met de cijfers; bedragen enkel in Python berekend, nooit "geschat".
+- Cashflowvoorspelling in `app/analytics/forecast.py`: vertrekpunt = laatst geïmporteerd saldo,
+  dan terugkerende reeksen + gemiddelde variabele uitgaven; rekeningen zonder saldo komen in
+  `skipped` met reden. Rekeningen in teksten/meldingen/MCP enkel via `account_label()`
+  (naam of `rekening …1234`).

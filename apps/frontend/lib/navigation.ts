@@ -11,6 +11,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/budgetten", label: "Budgetten" },
   { href: "/abonnementen", label: "Abonnementen" },
   { href: "/besparen", label: "Besparen" },
+  { href: "/cashflow", label: "Cashflow" },
   { href: "/spaardoelen", label: "Spaardoelen" },
   { href: "/rekeningen", label: "Rekeningen" },
   { href: "/categorieen", label: "Categorieën" },

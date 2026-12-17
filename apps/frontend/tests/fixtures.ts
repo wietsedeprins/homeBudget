@@ -3,6 +3,7 @@ import type {
   Account,
   BudgetStatus,
   Category,
+  ForecastReport,
   OpportunityReport,
   Recurring,
   SavingsGoal,
@@ -10,8 +11,20 @@ import type {
 } from "@/lib/api";
 
 export const categories: Category[] = [
-  { id: 1, name: "Boodschappen", kind: "expense", color: "#237a7a", is_system: true },
-  { id: 2, name: "Loon & uitkeringen", kind: "income", color: "#2e8b57", is_system: true },
+  {
+    id: 1,
+    name: "Boodschappen",
+    kind: "expense",
+    color: "#237a7a",
+    is_system: true,
+  },
+  {
+    id: 2,
+    name: "Loon & uitkeringen",
+    kind: "income",
+    color: "#2e8b57",
+    is_system: true,
+  },
   { id: 3, name: "Hobby", kind: "expense", color: "#123456", is_system: false },
 ];
 
@@ -23,6 +36,7 @@ export const accounts: Account[] = [
     currency: "EUR",
     kind: "checking",
     is_hidden: false,
+    low_balance_threshold: null,
     provider: "kbc_csv",
     transaction_count: 3,
     last_balance: "1250.00",
@@ -105,7 +119,9 @@ export const goal: SavingsGoal = {
 // --- Sprint 5 ---------------------------------------------------------------------------------
 import type { AppNotification, Report, SystemStatus } from "@/lib/api";
 
-export function notification(overrides: Partial<AppNotification> = {}): AppNotification {
+export function notification(
+  overrides: Partial<AppNotification> = {},
+): AppNotification {
   return {
     id: 1,
     kind: "budget_over",
@@ -179,7 +195,9 @@ export const report: Report = {
   },
 };
 
-export function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
+export function systemStatus(
+  overrides: Partial<SystemStatus> = {},
+): SystemStatus {
   return {
     scheduler_enabled: true,
     auto_import: true,
@@ -202,7 +220,13 @@ export function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatu
       interval_hours: 24,
       keep: 14,
       restore_test_days: 7,
-      files: [{ name: "financeos-20261217-020000.fosbak", size: 1536, created_at: "2026-12-17T02:00:00Z" }],
+      files: [
+        {
+          name: "financeos-20261217-020000.fosbak",
+          size: 1536,
+          created_at: "2026-12-17T02:00:00Z",
+        },
+      ],
       last_backup: {
         id: 2,
         job: "backup",
@@ -231,7 +255,9 @@ export const savingsAccount = account({
   last_balance: "5000.00",
 });
 
-export function opportunityReport(overrides: Partial<OpportunityReport> = {}): OpportunityReport {
+export function opportunityReport(
+  overrides: Partial<OpportunityReport> = {},
+): OpportunityReport {
   return {
     scope_label: "Alle rekeningen",
     period_start: "2026-01-01",
@@ -246,7 +272,8 @@ export function opportunityReport(overrides: Partial<OpportunityReport> = {}): O
         key: "category:6:2026-12",
         kind: "category_above_baseline",
         title: "Horeca: meer dan je gewoonlijk uitgeeft",
-        explanation: "De laatste 3 maanden gaf je gemiddeld € 120,00 per maand uit aan Horeca.",
+        explanation:
+          "De laatste 3 maanden gaf je gemiddeld € 120,00 per maand uit aan Horeca.",
         confidence: "medium",
         monthly_saving: "60.00",
         yearly_saving: "720.00",
@@ -297,6 +324,120 @@ export function opportunityReport(overrides: Partial<OpportunityReport> = {}): O
         link: "/abonnementen",
         dismissed: true,
       },
+    ],
+    ...overrides,
+  };
+}
+
+/** Fictieve voorspelling: zelfde cijfers als de backendtest (vertrekpunt € 1.000 op 30/11). */
+export function forecastReport(
+  overrides: Partial<ForecastReport> = {},
+): ForecastReport {
+  return {
+    scope_label: "Alle rekeningen",
+    currency: "EUR",
+    horizon_days: 30,
+    start_date: "2026-11-30",
+    end_date: "2026-12-30",
+    start_balance: "6000.00",
+    end_balance: "7282.01",
+    lowest_balance: "4842.01",
+    lowest_date: "2026-12-24",
+    expected_income: "2500.00",
+    expected_fixed: "-917.99",
+    expected_variable: "-300.00",
+    is_stale: false,
+    points: [
+      { date: "2026-11-30", balance: "6000.00" },
+      { date: "2026-12-01", balance: "5090.00" },
+      { date: "2026-12-24", balance: "4842.01" },
+      { date: "2026-12-30", balance: "7282.01" },
+    ],
+    accounts: [
+      {
+        account_id: 1,
+        label: "Zichtrekening",
+        kind: "checking",
+        currency: "EUR",
+        start_date: "2026-11-30",
+        start_balance: "1000.00",
+        expected_income: "2500.00",
+        expected_fixed: "-917.99",
+        expected_variable: "-300.00",
+        variable_per_month: "-300.00",
+        end_balance: "2282.01",
+        lowest_balance: "-157.99",
+        lowest_date: "2026-12-24",
+        threshold: "0.00",
+        threshold_is_default: true,
+        below_threshold_date: "2026-12-09",
+      },
+      {
+        account_id: 2,
+        label: "Spaarrekening",
+        kind: "savings",
+        currency: "EUR",
+        start_date: "2026-11-30",
+        start_balance: "5000.00",
+        expected_income: "0.00",
+        expected_fixed: "0.00",
+        expected_variable: "0.00",
+        variable_per_month: "0.00",
+        end_balance: "5000.00",
+        lowest_balance: "5000.00",
+        lowest_date: "2026-11-30",
+        threshold: "0.00",
+        threshold_is_default: true,
+        below_threshold_date: null,
+      },
+    ],
+    events: [
+      {
+        date: "2026-12-01",
+        account_id: 1,
+        account_label: "Zichtrekening",
+        name: "Huur",
+        amount: "-900.00",
+        currency: "EUR",
+        frequency: "monthly",
+      },
+      {
+        date: "2026-12-05",
+        account_id: 1,
+        account_label: "Zichtrekening",
+        name: "Netflix.com",
+        amount: "-17.99",
+        currency: "EUR",
+        frequency: "monthly",
+      },
+      {
+        date: "2026-12-25",
+        account_id: 1,
+        account_label: "Zichtrekening",
+        name: "Werkgever Voorbeeld",
+        amount: "2500.00",
+        currency: "EUR",
+        frequency: "monthly",
+      },
+    ],
+    warnings: [
+      {
+        account_id: 1,
+        account_label: "Zichtrekening",
+        date: "2026-12-09",
+        balance: "-157.99",
+        threshold: "0.00",
+        currency: "EUR",
+      },
+    ],
+    skipped: [
+      {
+        label: "Derde rekening",
+        reason: "Geen saldo in de geïmporteerde gegevens.",
+      },
+    ],
+    method: [
+      "Vertrekpunt: het laatst geïmporteerde saldo van elke rekening (geen live saldo).",
     ],
     ...overrides,
   };

@@ -139,6 +139,19 @@ Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_
   onderbouwing en de instructie niets zelf te herberekenen of te verzinnen; er worden nooit
   betalingen of overschrijvingen voorgesteld.
 
+## Maatregelen Sprint 7 (cashflowvoorspelling)
+
+- De voorspelling is **enkel lezen**: er worden nooit betalingen, overschrijvingen of
+  leningen voorgesteld, ook niet aan Claude (instructie in `/mcp/cashflow-forecast`).
+- Rekeningen verschijnen in de voorspelling, meldingen en MCP-antwoorden enkel met hun naam of
+  de laatste 4 cijfers (`rekening …1234`), nooit met een (gemaskeerd) volledig nummer.
+- Meldingen ("Saldo … dreigt onder … te zakken") bevatten enkel de rekeningnaam, de drempel,
+  het laagste verwachte saldo en datums; geen verrichtingen of tegenpartijen.
+- Verborgen rekeningen blijven buiten Claude; de drempel wijzigen komt in het auditlog als
+  gewijzigd veld, zonder bedrag.
+- De UI en Claude vermelden steeds dat het een prognose is vanaf het laatst geïmporteerde
+  saldo, geen live saldo.
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

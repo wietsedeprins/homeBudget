@@ -226,3 +226,53 @@ class SavingsOpportunitiesOut(BaseModel):
     opportunities: list[SavingsOpportunityItem]
     method: list[str]
     instructions: str
+
+
+class CashflowAccountItem(BaseModel):
+    account: str
+    kind: str
+    start_date: date
+    start_balance: Decimal
+    expected_income: Decimal
+    expected_fixed: Decimal
+    expected_variable: Decimal
+    end_balance: Decimal
+    lowest_balance: Decimal
+    lowest_date: date
+    threshold: Decimal
+    below_threshold_from: date | None
+
+
+class CashflowEventItem(BaseModel):
+    date: date
+    account: str
+    name: str
+    amount: Decimal
+
+
+class CashflowBalancePoint(BaseModel):
+    date: date
+    balance: Decimal
+
+
+class CashflowForecastOut(BaseModel):
+    meta: Meta
+    horizon_days: int
+    currency: str
+    start_date: date | None
+    end_date: date | None
+    start_balance: Decimal
+    expected_income: Decimal
+    expected_fixed: Decimal
+    expected_variable: Decimal
+    end_balance: Decimal
+    lowest_balance: Decimal
+    lowest_date: date | None
+    is_stale: bool
+    weekly_balances: list[CashflowBalancePoint]
+    accounts: list[CashflowAccountItem]
+    upcoming: list[CashflowEventItem]
+    upcoming_total: int
+    skipped_accounts: list[str]
+    method: list[str]
+    instructions: str
