@@ -96,7 +96,7 @@ feature-modules in `features/` (`imports/`, `overview/`).
 
 ```
 Upload (UI /import of POST /imports) of CLI (python -m app.cli import <bestand>)
-  → BankAdapter.parse()     decoderen (UTF-8/cp1252/UTF-16), regeleinden (LF/CRLF/CR), scheidingsteken, kolommen herkennen, losse puntkomma in tekst herstellen,
+  → BankAdapter.parse()     decoderen (UTF-8/cp1252/UTF-16), regeleinden (LF/CRLF/CR), scheidingsteken, kolommen herkennen (ook naamloze kolommen achteraan), losse puntkomma in tekst herstellen,
                             elke rij strikt valideren, saldo-controle (waarschuwing)
   → bij ≥1 fout: import 'failed' geregistreerd, niets opgeslagen
   → importer: rekeningen (HMAC), fingerprints, INSERT … ON CONFLICT DO NOTHING

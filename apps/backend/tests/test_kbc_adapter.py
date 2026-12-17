@@ -235,3 +235,47 @@ def test_ambiguous_semicolon_between_name_and_address_is_an_error() -> None:
     result = parse(line)
     assert result.transactions == [] and result.errors[0].row == 2
     assert "meer dan de koptekst" in result.errors[0].message
+
+
+# Vorm van een echte KBC Touch-export (2026), met fictieve waarden: koptekst met 18 kolommen,
+# elke rij 20 cellen (2 kolommen zonder naam achteraan), CR-regeleinden en lege regels.
+HEADER_2026 = (
+    "Rekeningnummer;Rubrieknaam;Naam;Munt;Afschriftnummer;Datum;Omschrijving;Valuta;Bedrag;"
+    "Saldo;Credit;Debet;Rekening tegenpartij;BIC code tegenpartij;Naam tegenpartij;"
+    "Adres tegenpartij;gestructureerde mededeling;vrije mededeling"
+)
+PARTNER = "BE21001234567803"
+
+
+def row_2026(amount: str = "-25,00", cp_iban: str = "", extra: str = "25,00") -> str:
+    return (
+        f"{FAKE_IBAN};;FICTIEF PERSOON;EUR;2026001;15/12/2026;BETALING DEMO;15/12/2026;"
+        f"{amount};1.000,00;;{amount.lstrip('-')};{cp_iban};;;;;;{extra};"
+    )
+
+
+def test_kbc_2026_export_with_unnamed_trailing_columns() -> None:
+    lines = [HEADER_2026, row_2026(), "", row_2026("300,00", cp_iban=PARTNER), ""]
+    result = KbcCsvAdapter().parse("\r".join(lines).encode())
+    assert result.errors == []
+    assert len(result.transactions) == 2
+    assert result.transactions[1].counterparty_iban == PARTNER  # "Rekening tegenpartij"
+    assert result.transactions[0].amount == Decimal("-25.00")
+    unnamed = [w for w in result.warnings if "zonder naam" in w.message]
+    assert len(unnamed) == 1 and "2 kolom" in unnamed[0].message
+
+
+def test_unnamed_columns_plus_one_semicolon_in_text() -> None:
+    odd = row_2026().replace("BETALING DEMO", "BETALING; DEMO")
+    lines = [HEADER_2026, row_2026(), odd, row_2026(), row_2026()]
+    result = KbcCsvAdapter().parse("\n".join(lines).encode())
+    assert result.errors == []
+    assert result.transactions[1].description == "BETALING; DEMO"
+    assert any(w.column == "Omschrijving" for w in result.warnings)
+
+
+def test_unnamed_columns_only_when_rows_agree() -> None:
+    # Eén rij met extra gevulde kolommen tussen gewone rijen blijft een fout.
+    glued = row() + "IETS;ANDERS;NOG;MEER;VIJF"
+    result = parse(row(), glued, row())
+    assert result.errors and result.errors[0].row == 3

@@ -175,6 +175,9 @@ Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_
   hersteld als precies één plaats alle vaste kolommen (rekeningnummer, munt, datums, bedragen,
   BIC, gestructureerde mededeling) geldig maakt, met een waarschuwing per rij (zonder inhoud).
   Twijfel of meer dan 3 extra kolommen (bv. twee rijen aan elkaar) blijft een fout.
+  KBC-exporten met kolommen zonder naam achteraan (in elke rij evenveel, bv. de export van
+  2026 met 18 kolomnamen en 20 cellen per rij) worden aanvaard; die kolommen worden niet
+  ingelezen en de import meldt dat in één waarschuwing.
 
 ## Sleutels en wachtwoordzinnen
 
