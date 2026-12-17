@@ -4,8 +4,10 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: **versie 1.2** – Sprint 7 (Cashflowvoorspelling) afgerond: verwacht saldo voor de
-> komende 30/60/90 dagen met waarschuwingen, bovenop Sprint 6 (besparingskansen,
+> Status: **versie 1.3** – Sprint 8 (gegevensbeheer en gezinsanalyse) afgerond: imports
+> ongedaan maken, rekeningen verwijderen, alles wissen en exporteren, plus een gezinsoverzicht
+> per persoon met verdeling van de gezamenlijke kosten; bovenop Sprint 7 (verwacht saldo voor de
+> komende 30/60/90 dagen met waarschuwingen), Sprint 6 (besparingskansen,
 > rekeningbeheer en filteren per rekening) en versie 1.0: automatisering en back-ups (Sprint 5), Claude MCP (Sprint 4), de
 > webinterface (Sprint 3), de rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
 
@@ -117,6 +119,22 @@ De backend werkt op de achtergrond (zolang Docker draait; gemiste taken worden i
 - Claude: "Hoe staat mijn rekening eind volgende maand?" (tool `get_cashflow_forecast`).
 - Het is een prognose, geen zekerheid: klopt een terugkerend bedrag niet, pas het aan of
   negeer het bij Abonnementen.
+
+## Gegevensbeheer en gezin
+
+- **Import ongedaan maken** (pagina Import): verwijdert de verrichtingen van die import; je kan
+  het bestand daarna opnieuw importeren.
+- **Rekening verwijderen** (pagina Rekeningen) en **alles wissen** (pagina Gegevens), telkens
+  met je wachtwoord. Login, categorieën, regels, budgetten, spaardoelen en gezinsleden blijven;
+  back-ups in `data/backups` en CSV's in `data/imports` verwijder je zelf.
+- **Exporteren** (pagina Gegevens): CSV voor Excel/Numbers, per rekening en periode.
+- **Gezin** (pagina Gezin): voeg gezinsleden toe, kies bij Rekeningen bij wie elke rekening
+  hoort en duid de gezamenlijke rekening aan. Je ziet inkomsten en uitgaven per persoon, de
+  gezinskosten per categorie en hoe de gezamenlijke kosten verdeeld zijn (gelijk, volgens
+  afgesproken percentages of naar inkomen). Heeft je partner een rekening bij een andere bank,
+  geef dan dat rekeningnummer op zodat stortingen herkend worden.
+- Claude: "Wie droeg dit jaar het meest bij aan de gezamenlijke rekening?" (tool
+  `get_household_summary`).
 
 ## Claude koppelen (MCP)
 

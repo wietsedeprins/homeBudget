@@ -19,11 +19,17 @@ from sqlalchemy.orm import Session
 
 from app.analytics.budgets import BudgetStatus, budget_status
 from app.analytics.forecast import HORIZONS, cashflow_forecast
+from app.analytics.household import (
+    GroupSummary,
+    household_categories,
+    household_overview,
+    joint_split,
+)
 from app.analytics.insights import monthly_insights
 from app.analytics.opportunities import savings_opportunities
 from app.analytics.savings import SavingsProgress, all_progress
 from app.analytics.scope import ALL_VISIBLE
-from app.analytics.summaries import ZERO, add_months, monthly_summary
+from app.analytics.summaries import ZERO, add_months, monthly_summary, parse_month
 from app.api.deps import require_mcp_token
 from app.api.finance import _resolve_month, data_freshness, get_monthly_summary
 from app.core.formatting import month_name
@@ -43,6 +49,11 @@ from app.schemas.mcp import (
     CategorySpending,
     CurrencyTotal,
     DataQuality,
+    HouseholdCategoryItem,
+    HouseholdGroupItem,
+    HouseholdShareItem,
+    HouseholdSummaryOut,
+    HouseholdTopCategory,
     InsightItem,
     InsightsOut,
     Meta,
@@ -535,6 +546,76 @@ def cashflow_forecast_mcp(
         skipped_accounts=[f"{s.label}: {s.reason}" for s in report.skipped],
         method=report.method,
         instructions=CASHFLOW_INSTRUCTIONS,
+    )
+
+
+HOUSEHOLD_INSTRUCTIONS = (
+    "Bespreek deze gezinsanalyse in het Nederlands. Neem bedragen letterlijk over; tel niets "
+    "op en reken niets uit. Groepen zijn gezinsleden (hun eigen rekeningen), 'Gezamenlijk' en "
+    "'Niet toegewezen'. Bij de verdeling betekent een positief verschil dat dat gezinslid meer "
+    "bijdroeg dan zijn aandeel. Vermeld de periode en de datum van de laatste import; het gaat "
+    "om geïmporteerde gegevens. Wees neutraal: geen verwijten of oordelen over gezinsleden, en "
+    "stel geen betalingen of overschrijvingen voor."
+)
+HOUSEHOLD_CATEGORIES = 15
+
+
+def _household_group(g: GroupSummary) -> HouseholdGroupItem:
+    return HouseholdGroupItem(
+        group=g.label,
+        account_count=g.account_count,
+        income=g.income,
+        expenses=g.expenses,
+        net=g.net,
+        top_categories=[
+            HouseholdTopCategory(category=c.name, amount=c.amount) for c in g.top_categories
+        ],
+    )
+
+
+@router.get("/household", response_model=HouseholdSummaryOut)
+def household_summary(
+    session: SessionDep,
+    token: TokenDep,
+    month: MonthQuery = None,
+    months: Annotated[int, Query(ge=1, le=24, description="Aantal maanden")] = 12,
+) -> HouseholdSummaryOut:
+    """Gezinsanalyse: per persoon, verdeling gezamenlijke kosten en kosten per categorie."""
+    _log(token, "household")
+    m = parse_month(month) if month else None
+    overview = household_overview(session, m)
+    split = joint_split(session, m, months)
+    cats = household_categories(session, m, months)
+    start = cats.months[0] if cats.months else None
+    end = _month_end(cats.months[-1]) if cats.months else None
+    return HouseholdSummaryOut(
+        meta=_meta(session, start, end),
+        month=overview.month,
+        currency=overview.currency,
+        member_count=overview.member_count,
+        groups=[_household_group(g) for g in overview.groups],
+        total=_household_group(overview.total) if overview.total else None,
+        split_mode=split.mode_label,
+        split_months=len(split.months),
+        joint_expenses=split.joint_expenses,
+        split_totals=[
+            HouseholdShareItem(
+                member=s.name,
+                share_percent=s.share_percent,
+                contributed=s.contributed,
+                expected=s.expected,
+                difference=s.difference,
+            )
+            for s in split.totals
+        ],
+        categories_months=len(cats.months),
+        categories=[
+            HouseholdCategoryItem(category=c.name, total=c.total, monthly_average=c.average)
+            for c in cats.categories[:HOUSEHOLD_CATEGORIES]
+        ],
+        notes=split.notes,
+        method=overview.method,
+        instructions=HOUSEHOLD_INSTRUCTIONS,
     )
 
 

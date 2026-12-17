@@ -30,6 +30,20 @@ describe("forwardToBackend", () => {
     await expect(res.json()).resolves.toEqual({ ok: true });
   });
 
+  it("geeft een download (CSV-export) door met bestandsnaam", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      upstream(200, "\ufeffDatum;Bedrag\r\n", {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="financeos-verrichtingen.csv"',
+        "cache-control": "no-store",
+      }),
+    );
+    const request = new Request("http://127.0.0.1:3000/api/backend/data/export/transactions");
+    const res = await forwardToBackend(request, ["data", "export", "transactions"], "http://b:8000", fetchMock);
+    expect(res.headers.get("content-disposition")).toContain("financeos-verrichtingen.csv");
+    expect(res.headers.get("content-type")).toContain("text/csv");
+  });
+
   it("weigert ongeldige paden en wijzigende verzoeken van een andere oorsprong", async () => {
     const fetchMock = vi.fn();
     const bad = await forwardToBackend(

@@ -4,9 +4,15 @@ import type {
   BudgetStatus,
   Category,
   ForecastReport,
+  GroupSummary,
+  Household,
+  HouseholdCategories,
+  HouseholdOverview,
+  MemberShare,
   OpportunityReport,
   Recurring,
   SavingsGoal,
+  SplitReport,
   Transaction,
 } from "@/lib/api";
 
@@ -41,6 +47,7 @@ export const accounts: Account[] = [
     transaction_count: 3,
     last_balance: "1250.00",
     last_balance_date: "2026-12-15",
+    owner_member_id: null,
   },
 ];
 
@@ -442,3 +449,104 @@ export function forecastReport(
     ...overrides,
   };
 }
+
+// --- Gezin (Sprint 8), fictief -----------------------------------------------------------
+export const household: Household = {
+  split_mode: "equal",
+  members: [
+    { id: 1, name: "An", split_percent: "60.00", account_ids: [1], ibans: [] },
+    {
+      id: 2,
+      name: "Bram",
+      split_percent: "40.00",
+      account_ids: [],
+      ibans: [{ id: 5, iban_masked: "BE** **** **** 7803" }],
+    },
+  ],
+};
+
+const group = (
+  key: string,
+  label: string,
+  member_id: number | null,
+  income: string,
+  expenses: string,
+  net: string,
+): GroupSummary => ({
+  key,
+  label,
+  member_id,
+  account_count: 1,
+  income,
+  expenses,
+  net,
+  top_categories: [{ name: "Boodschappen", amount: "100.00" }],
+});
+
+export const householdOverview: HouseholdOverview = {
+  month: "2026-11-01",
+  currency: "EUR",
+  member_count: 2,
+  groups: [
+    group("member:1", "An", 1, "3000.00", "100.00", "2900.00"),
+    group("member:2", "Bram", 2, "0.00", "0.00", "0.00"),
+    group("joint", "Gezamenlijk", null, "0.00", "1400.00", "-1400.00"),
+  ],
+  total: group("total", "Gezin samen", null, "3000.00", "1500.00", "1500.00"),
+  method: ["Per persoon: fictieve uitleg."],
+};
+
+export const householdCategories: HouseholdCategories = {
+  months: ["2026-10-01", "2026-11-01"],
+  currency: "EUR",
+  groups: [
+    { key: "member:1", label: "An" },
+    { key: "joint", label: "Gezamenlijk" },
+  ],
+  categories: [
+    {
+      name: "Huur",
+      monthly: ["1000.00", "1000.00"],
+      total: "2000.00",
+      average: "1000.00",
+      by_group: { joint: "2000.00" },
+    },
+    {
+      name: "Boodschappen",
+      monthly: ["500.00", "500.00"],
+      total: "1000.00",
+      average: "500.00",
+      by_group: { "member:1": "200.00", joint: "800.00" },
+    },
+  ],
+  monthly_totals: ["1500.00", "1500.00"],
+  total: "3000.00",
+};
+
+const share = (
+  member_id: number,
+  name: string,
+  contributed: string,
+  expected: string,
+  difference: string,
+): MemberShare => ({ member_id, name, share_percent: "50.00", contributed, expected, difference });
+
+export const householdSplit: SplitReport = {
+  mode: "equal",
+  mode_label: "Gelijk verdeeld",
+  currency: "EUR",
+  joint_account_count: 1,
+  months: [
+    {
+      month: "2026-11-01",
+      joint_expenses: "1400.00",
+      other_deposits: "0.00",
+      mode_used: "equal",
+      members: [share(1, "An", "800.00", "700.00", "100.00"), share(2, "Bram", "600.00", "700.00", "-100.00")],
+    },
+  ],
+  totals: [share(1, "An", "800.00", "700.00", "100.00"), share(2, "Bram", "600.00", "700.00", "-100.00")],
+  joint_expenses: "1400.00",
+  notes: [],
+  method: ["Verwacht aandeel: fictieve uitleg."],
+};

@@ -64,6 +64,7 @@ def list_accounts(session: Session, include_hidden: bool = True) -> list[Account
                 kind=account.kind,
                 is_hidden=account.is_hidden,
                 low_balance_threshold=account.low_balance_threshold,
+                owner_member_id=account.owner_member_id,
                 provider=provider,
                 transaction_count=counts.get(account.id, 0),
                 last_balance=balance,

@@ -41,6 +41,7 @@ class AccountOut(BaseModel):
     kind: AccountKind
     is_hidden: bool
     low_balance_threshold: Decimal | None
+    owner_member_id: int | None
     provider: str
     transaction_count: int
     last_balance: Decimal | None
@@ -88,6 +89,8 @@ class AccountUpdate(BaseModel):
     low_balance_threshold: Decimal | None = Field(
         default=None, ge=-1_000_000, le=1_000_000, decimal_places=2
     )
+    # Gezinslid (null = niet toegewezen). Gezamenlijke rekeningen horen bij het gezin samen.
+    owner_member_id: int | None = None
 
     @field_validator("name")
     @classmethod

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.scope import ScopeError, resolve_scope
 from app.db.session import get_session
-from app.models import Account, AuditLog, Transaction
+from app.models import Account, AuditLog, HouseholdMember, Transaction
 from app.schemas.banking import AccountOut, AccountUpdate, TransactionOut, TransactionPage
 from app.services.accounts import list_accounts
 
@@ -33,6 +33,9 @@ def update_account(account_id: int, body: AccountUpdate, session: SessionDep) ->
         changes.pop("kind", None)
     if changes.get("is_hidden") is None:
         changes.pop("is_hidden", None)
+    owner = changes.get("owner_member_id")
+    if owner is not None and session.get(HouseholdMember, owner) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Onbekend gezinslid.")
     for key, value in changes.items():
         setattr(account, key, value)
     # Geen naam of nummer in het auditlog: enkel welke velden wijzigden.

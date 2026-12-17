@@ -152,6 +152,27 @@ Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_
 - De UI en Claude vermelden steeds dat het een prognose is vanaf het laatst geïmporteerde
   saldo, geen live saldo.
 
+## Maatregelen Sprint 8 (gegevensbeheer, gezin)
+
+- **Verwijderen** gebeurt enkel lokaal; niets gaat naar de bank. Een rekening verwijderen en
+  alles wissen vragen opnieuw het **wachtwoord** (plus de tekst `ALLES WISSEN`); een fout
+  wachtwoord geeft `403` en een auditregel `confirm_failed`. Een import ongedaan maken vraagt
+  enkel een bevestiging (de gegevens komen terug door opnieuw te importeren).
+- Alles wissen laat back-ups in `data/backups` en CSV's in `data/imports` bewust staan; de UI
+  zegt dat expliciet zodat de gebruiker ze zelf kan verwijderen.
+- Auditregels van deze acties bevatten enkel aantallen, nooit omschrijvingen of bedragen.
+- **Export**: enkel voor een aangemelde gebruiker, `Cache-Control: no-store`, rekeningnummers
+  gemaskeerd, en bescherming tegen formule-injectie (tekstcellen die met `= + - @`, tab of CR
+  beginnen krijgen een `'`). De frontend-proxy laat daarvoor ook `Content-Disposition` door.
+- **Gezin**: extra rekeningnummers van gezinsleden worden gevalideerd (mod 97) en enkel als
+  HMAC + gemaskeerd bewaard, zoals rekeningen. Ze verschijnen nergens volledig, ook niet in
+  het auditlog.
+- MCP-tool `get_household_summary` geeft enkel namen van gezinsleden en aggregaten, geen
+  rekeningnummers of verrichtingen; Claude krijgt de instructie neutraal te blijven en geen
+  betalingen of overschrijvingen voor te stellen.
+- CSV-import: een rij met meer gevulde kolommen dan de koptekst (bv. twee rijen aan elkaar
+  door een ontbrekend regeleinde) is een fout in plaats van stil afgekapt te worden.
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

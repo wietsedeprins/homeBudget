@@ -172,4 +172,19 @@ export const TOOLS: ToolDefinition[] = [
     },
     params: pick("days"),
   },
+  {
+    name: "get_household_summary",
+    title: "Gezinsanalyse",
+    description:
+      "Gezinsanalyse: inkomsten en uitgaven per gezinslid en voor de gezamenlijke rekening(en), " +
+      "de verdeling van de gezamenlijke kosten (bijdrage, verwacht aandeel en verschil per " +
+      "gezinslid) en de grootste gezinskosten per categorie over 1 tot 24 maanden (t.e.m. `month`)." +
+      COMMON,
+    path: "/mcp/household",
+    input: {
+      month: month.optional(),
+      months: z.number().int().min(1).max(24).optional().describe("Aantal maanden (standaard 12)."),
+    },
+    params: pick("month", "months"),
+  },
 ];

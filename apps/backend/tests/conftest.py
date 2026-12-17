@@ -107,7 +107,8 @@ def clean_db(database: None) -> Iterator[None]:
             text(
                 "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs, "
                 "recurring_transactions, budgets, savings_goals, users, user_sessions, api_tokens, "
-                "notifications, reports, job_runs, insight_dismissals "
+                "notifications, reports, job_runs, insight_dismissals, household_members, "
+                "household_member_ibans "
                 "RESTART IDENTITY CASCADE"
             )
         )
@@ -115,6 +116,7 @@ def clean_db(database: None) -> Iterator[None]:
         conn.execute(text("DELETE FROM categorization_rules WHERE NOT is_system"))
         conn.execute(text("UPDATE categorization_rules SET is_active = true, priority = 10"))
         conn.execute(text("DELETE FROM categories WHERE NOT is_system"))
+        conn.execute(text("UPDATE household_settings SET split_mode = 'equal'"))
     yield
 
 
