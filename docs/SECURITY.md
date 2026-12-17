@@ -70,4 +70,29 @@ zonder deze sleutel worden bestaande rekeningen bij een nieuwe import niet meer 
   andere speciale tekens. CORS is daardoor niet nodig voor de webinterface.
 - Audit-log voor het aanmaken van de gebruiker en wachtwoordwijzigingen (zonder details).
 
-Nog te doen: API-token voor de MCP-server (Sprint 4), versleutelde back-ups (Sprint 5).
+## Maatregelen Sprint 4 (Claude MCP)
+
+- De MCP-server praat enkel met de backend-API, nooit met de database, en enkel met de
+  `/mcp/*`-router: alle routes `GET`, beveiligd met `require_mcp_token`.
+- API-tokens (`fos_` + 32 willekeurige bytes) worden via de CLI aangemaakt en één keer getoond;
+  de database bewaart enkel de SHA-256 en een prefix ter herkenning, plus `last_used_at`.
+  Intrekken met `revoke-token`; aanmaken en intrekken staan in de audit-log.
+- Token en sessie zijn gescheiden: het token opent geen gewone data-routes, een sessiecookie
+  opent `/mcp` niet.
+- Het token staat buiten de repository in `~/.financeos/mcp-token`; de MCP-server weigert het
+  bestand als het leesbaar is voor anderen (rechten ≠ 600) en toont het token nooit in fouten.
+- De MCP-server kent een vaste allowlist van 9 read-only tools op vaste paden, enkel `GET`,
+  geen redirects, time-out; http enkel naar localhost, anders https.
+- Dataminimalisatie: geen tegenrekeningnummers of vrije mededelingen, lange cijferreeksen
+  gemaskeerd, ingekorte omschrijvingen, max. 100 verrichtingen; liever aggregaten.
+  Elk antwoord vermeldt periode en laatste import, en dat het geen live saldo is.
+- Cijfers worden door de backend berekend; de serverinstructies en het rapport vragen Claude
+  ze over te nemen en niets zelf uit te rekenen, geen beleggingsadvies te geven en nooit
+  betalingen voor te stellen.
+- Logs van `/mcp` bevatten enkel het pad en de tokenprefix.
+- **Route-bewaking gerepareerd:** in FastAPI 0.168 staan ingesloten routers niet meer als
+  losse `APIRoute` in `app.routes`, waardoor de testen op login en verboden routes niets meer
+  controleerden. `tests/routes.py` overloopt nu de effectieve routes (incl. dependencies) en de
+  testen eisen een minimumaantal routes, zodat dit niet meer ongemerkt kan gebeuren.
+
+Nog te doen: versleutelde back-ups en security review (Sprint 5).

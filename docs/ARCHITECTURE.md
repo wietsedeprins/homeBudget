@@ -79,14 +79,14 @@ Backend-package `apps/backend/app/`:
 
 | Map | Inhoud |
 |---|---|
-| `api/` | FastAPI-routers: `health`, `imports`, `banking` (accounts, transactions) |
+| `api/` | FastAPI-routers: `health`, `imports`, `banking`, `finance`, `auth`, `mcp` (read-only, API-token) |
 | `core/` | Configuratie, IBAN-maskering (`masking.py`), IBAN-HMAC (`identifiers.py`) |
 | `db/` | Engine en sessies |
 | `models/` | SQLAlchemy-modellen; `base.py` met naming conventions en `Money`-type |
 | `schemas/` | Pydantic-schema's voor API-responses |
 | `services/` | `importer.py` (validatie → dedup → opslag → registratie), `accounts.py` |
 | `imports/` | `base.py` (`BankAdapter`, `NormalizedTransaction`), `kbc/` (CSV-adapter en parsing) |
-| `analytics/` | Rekenmotor (Sprint 2) |
+| `analytics/` | Rekenmotor (Sprint 2), inzichten (`insights.py`, Sprint 4) |
 
 Frontend `apps/frontend/`: Next.js App Router (`app/`), componenten in `components/`,
 API-client, geldformattering (`money.ts`, BigInt-centen) en navigatie in `lib/`,
@@ -125,3 +125,21 @@ savings.goal_progress()            voortgang en benodigd bedrag per maand
 ```
 
 Een fout in de nabewerking maakt een geslaagde import niet ongedaan; `process` kan altijd opnieuw.
+
+## Claude MCP (Sprint 4)
+
+```
+Claude Code / Desktop ──stdio──> apps/mcp-server (node dist/index.js)
+   tool (allowlist, zod-validatie) ──GET + Bearer fos_… ──> backend :8000 /mcp/<vast pad>
+      require_mcp_token → query's/aggregaties in SQL/Python → geminimaliseerde JSON + meta
+```
+
+- `apps/mcp-server/src/tools/definitions.ts`: de allowlist (naam, beschrijving, invoerschema,
+  vast backendpad). `src/services/api.ts` weigert elk ander pad en doet enkel `GET`.
+- `src/server.ts`: registreert tools (read-only annotaties) en de prompt `maandrapport`, met
+  serverinstructies: cijfers overnemen, niets herberekenen, periode en laatste import vermelden.
+- Backend: `app/api/mcp.py` hergebruikt de rekenmotor (`get_monthly_summary`, budgetten,
+  spaardoelen, terugkerende betalingen) en `app/analytics/insights.py`; schema's in
+  `app/schemas/mcp.py`; bedragteksten via `app/core/formatting.py`.
+- Tokens: `app/services/tokens.py` + CLI (`create-token`, `list-tokens`, `revoke-token`);
+  `scripts/mcp-setup.sh` bouwt de server en zet het token in `~/.financeos/mcp-token`.

@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__
-from app.api import auth, banking, finance, health, imports
+from app.api import auth, banking, finance, health, imports, mcp
 from app.api.deps import require_user
 from app.core.config import get_settings
 
@@ -46,6 +46,8 @@ def create_app() -> FastAPI:
     app.include_router(imports.router, dependencies=protected)
     app.include_router(banking.router, dependencies=protected)
     app.include_router(finance.router, dependencies=protected)
+    # MCP: enkel GET en enkel met een API-token (zie app/api/mcp.py).
+    app.include_router(mcp.router)
     return app
 
 

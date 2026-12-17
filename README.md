@@ -4,9 +4,10 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: Sprint 3 (Dashboard) afgerond: webinterface met aanmelden, overzicht met grafieken,
-> transacties met filters, budgetten, abonnementen, spaardoelen en categoriebeheer, bovenop de
-> rekenmotor (Sprint 2) en de KBC-import (Sprint 1).
+> Status: Sprint 4 (Claude MCP) afgerond: Claude kan via een read-only MCP-server saldi,
+> verrichtingen, maandoverzichten, budgetten, abonnementen, spaardoelen en inzichten opvragen
+> en een maandrapport schrijven, bovenop de webinterface (Sprint 3), de rekenmotor (Sprint 2)
+> en de KBC-import (Sprint 1).
 
 ## Principes
 
@@ -71,10 +72,23 @@ Na elke import worden verrichtingen automatisch gecategoriseerd en terugkerende 
 herkend. Opnieuw berekenen (bv. na een upgrade) gebeurt ook bij het starten van de backend, of manueel:
 `docker compose exec backend python -m app.cli process`
 
+## Claude koppelen (MCP)
+
+Vereist Node.js 22 op de Mac en een draaiende stack (`docker compose up -d`).
+
+```bash
+./scripts/mcp-setup.sh      # bouwt apps/mcp-server, maakt API-token 'claude' → ~/.financeos/mcp-token
+claude                      # in deze map: keur de server 'financeos' uit .mcp.json goed
+```
+
+Vraag daarna bv. "Maak het maandrapport van vorige maand" of "Waar ging mijn geld naartoe dit
+kwartaal?". Claude kan enkel lezen, ziet geen volledige rekeningnummers of mededelingen, en de
+cijfers komen altijd uit FinanceOS. Claude Desktop en tokenbeheer: zie [docs/API.md](docs/API.md).
+
 ## Tests
 
 ```bash
-cd apps/backend && uv sync && cd ../frontend && npm ci && cd ../..
+cd apps/backend && uv sync && cd ../frontend && npm ci && cd ../mcp-server && npm ci && cd ../..
 ./scripts/test.sh
 ```
 
