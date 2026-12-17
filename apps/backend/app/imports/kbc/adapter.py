@@ -39,6 +39,7 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "debit": ("debet", "debit"),
     "counterparty_iban": (
         "rekeningnummer tegenpartij",
+        "rekening tegenpartij",
         "compte contrepartie",
         "numero de compte contrepartie",
         "counterparty account",
@@ -80,9 +81,18 @@ TEXT_COLUMNS = (
     "counterparty address",
     "free communication",
 )
-BIC_HEADERS = ("bic tegenpartij", "bic contrepartie", "counterparty bic", "bic")
+BIC_HEADERS = (
+    "bic tegenpartij",
+    "bic code tegenpartij",
+    "bic contrepartie",
+    "code bic contrepartie",
+    "counterparty bic",
+    "bic",
+)
 # Meer extra cellen dan dit is geen puntkomma in een tekst maar bv. twee rijen op één regel.
 MAX_MERGED_CELLS = 3
+# KBC-exporten kunnen achteraan kolommen zonder naam hebben (in elke rij evenveel).
+MAX_UNNAMED_COLUMNS = 4
 
 
 def decode(data: bytes) -> str:
@@ -145,7 +155,19 @@ class KbcCsvAdapter:
 
     def _read(self, reader: Iterator[list[str]], result: ParseResult) -> ParseResult:
         headers = next(reader)
+        rows = list(reader)
+        while headers and not headers[-1].strip():
+            headers = headers[:-1]  # koptekst met ";" achteraan
         columns = _map_columns(headers)
+        unnamed = _unnamed_trailing_columns(headers, rows)
+        if unnamed:
+            headers = [*headers, *[""] * unnamed]
+            result.warnings.append(
+                ImportIssue(
+                    f"bestand heeft achteraan {unnamed} kolom(men) zonder naam in de koptekst; "
+                    "die worden niet ingelezen"
+                )
+            )
 
         missing = [f for f in REQUIRED_FIELDS if f not in columns]
         if "amount" not in columns and not {"credit", "debit"} <= columns.keys():
@@ -159,7 +181,7 @@ class KbcCsvAdapter:
             )
             return result
 
-        for row_number, row in enumerate(reader, start=2):
+        for row_number, row in enumerate(rows, start=2):
             if not any(cell.strip() for cell in row):
                 continue
             result.rows_total += 1
@@ -282,6 +304,33 @@ class KbcCsvAdapter:
             free_message=clean_text(cell("free_message")),
             external_transaction_id=clean_text(cell("external_transaction_id")),
         )
+
+
+def _unnamed_trailing_columns(headers: list[str], rows: list[list[str]]) -> int:
+    """Aantal kolommen zonder naam achteraan, als (bijna) elke rij er evenveel heeft
+    (minstens 2 gelijke rijen; hooguit 10 % of 1 rij wijkt af).
+
+    Eén afwijkende rij (bv. een puntkomma in een tekst) telt niet: die wordt per rij behandeld.
+    Lege cellen achteraan tellen niet mee.
+    """
+    lengths: dict[int, int] = {}
+    total = 0
+    for row in rows:
+        if not any(cell.strip() for cell in row):
+            continue
+        total += 1
+        lengths[len(row)] = lengths.get(len(row), 0) + 1
+    if not total:
+        return 0
+    length, count = max(lengths.items(), key=lambda item: item[1])
+    extra = length - len(headers)
+    if not 0 < extra <= MAX_UNNAMED_COLUMNS or count < 2:
+        return 0  # één rij zegt niets over het formaat
+    if total - count > max(1, total // 10) or (total - count and total < 3):
+        return 0
+    # Enkel als er in die kolommen ook iets staat; anders zijn het gewoon lege cellen.
+    filled = any(cell.strip() for row in rows for cell in row[len(headers) : length])
+    return extra if filled else 0
 
 
 def _typed_cells_valid(row: list[str], headers: list[str], columns: dict[str, int]) -> bool:
