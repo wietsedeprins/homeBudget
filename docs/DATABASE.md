@@ -34,6 +34,8 @@ Elke importpoging, ook mislukte: `filename`, `file_sha256`, `status` (`completed
 `structured_reference`, `free_message`, `amount` (NUMERIC(14,2), negatief = uitgave),
 `balance_after` (NUMERIC(14,2), saldo volgens de bank), `currency`, `transaction_type`
 (`credit`/`debit`), `source`, `created_at`.
+Sinds Sprint 2 ook: `category_id`, `category_source` (`rule`/`manual`/`internal`/NULL),
+`rule_id`, `is_recurring`, `recurring_id`.
 
 Niet overgenomen uit de KBC-export: afschriftnummer, BIC en adres van de tegenpartij.
 
@@ -50,11 +52,38 @@ Niet overgenomen uit de KBC-export: afschriftnummer, BIC en adres van de tegenpa
 - Afschriftnummer en saldo zitten niet in de fingerprint: die kunnen tussen exports wijzigen.
 - Inserts gebruiken `ON CONFLICT DO NOTHING`; het aantal overgeslagen rijen wordt geregistreerd.
 
+## Finance Engine (Sprint 2, migratie 0003)
+
+### categories
+`name` (uniek), `kind` (`income`/`expense`/`transfer`), `color`, `is_system`. De migratie zaait
+21 systeemcategorieën (o.a. Boodschappen, Wonen, Abonnementen, Interne overschrijving,
+Sparen & beleggen). Systeemcategorieën kunnen hernoemd maar niet verwijderd worden.
+Categorieën van soort `transfer` tellen niet mee als inkomsten of uitgaven.
+
+### categorization_rules
+`category_id`, `field` (`description`/`counterparty`/`counterparty_iban`/`free_message`),
+`match_type` (`contains`/`equals`/`starts_with`/`word`), `pattern`, `label`, `amount_sign`
+(`any`/`credit`/`debit`), `priority`, `is_active`, `is_system`. Voor `counterparty_iban` is
+`pattern` de HMAC en `label` het gemaskeerde nummer. De migratie zaait 66 systeemregels
+(priority 10) voor bekende Belgische winkels, nutsbedrijven, telecom, abonnementen en loon.
+
+### recurring_transactions
+Gedetecteerde reeksen per rekening: `merchant_key` (uniek per rekening), `name`, `category_id`,
+`frequency` (`weekly`/`monthly`/`quarterly`/`yearly`), `average_amount`, `last_amount`,
+`previous_amount`, `occurrences`, `first_date`, `last_date`, `next_expected_date`,
+`status` (`detected`/`confirmed`/`ignored`).
+
+### budgets
+`category_id` (enkel uitgavencategorieën), `amount` > 0, `currency`, `start_month`, `end_month`;
+uniek per (categorie, startmaand). Voor een maand geldt het jongste budget dat die maand dekt.
+
+### savings_goals
+`name`, `target_amount` > 0, `currency`, `target_date`, optioneel `account_id` (voortgang =
+laatst bekend saldo van die rekening) of `manual_amount`.
+
 ## Gepland
 
-`users` (authenticatie), `categories`, `categorization_rules`, `budgets`,
-`recurring_transactions`, `savings_goals` (Sprint 2), `ai_insights` (Sprint 4).
-Transacties krijgen dan `category_id` en `is_recurring`.
+`users` (authenticatie), `ai_insights` (Sprint 4).
 
 ## Regels
 

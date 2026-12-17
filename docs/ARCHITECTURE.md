@@ -89,3 +89,23 @@ Upload (UI /import of POST /imports) of CLI (python -m app.cli import <bestand>)
 
 Een nieuwe bron toevoegen = een klasse met `provider`, `display_name` en `parse(bytes) -> ParseResult`
 registreren in `app/imports/__init__.py`. De rest van de applicatie blijft ongewijzigd.
+
+## Finance Engine (Sprint 2)
+
+`app/analytics/` bevat de rekenmotor; alle bedragen zijn `Decimal`, aggregaties gebeuren in SQL.
+
+```
+process_all()  (na elke import met nieuwe rijen, bij containerstart via `python -m app.cli process`,
+                na wijzigingen aan regels/categorieën, of via POST /categorize)
+  → categorization.categorize()   manuele categorie blijft altijd; eigen rekening als tegenpartij
+                                   → 'Interne overschrijving'; anders eerste actieve regel
+                                   (priority aflopend, dan id)
+  → recurring.detect_recurring()   groepeert per rekening + handelaar (IBAN, naam of genormaliseerde
+                                   omschrijving), herkent week/maand/kwartaal/jaar (≥ 75 % regelmatig,
+                                   bedragen binnen 20 % van de mediaan), enkel nog actieve reeksen
+summaries.monthly_summary()        inkomsten/uitgaven/netto per maand, transfers apart
+budgets.budget_status()            besteed vs. budget per maand
+savings.goal_progress()            voortgang en benodigd bedrag per maand
+```
+
+Een fout in de nabewerking maakt een geslaagde import niet ongedaan; `process` kan altijd opnieuw.

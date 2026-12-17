@@ -15,6 +15,28 @@ De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/doc
 | GET | `/accounts` | Rekeningen met gemaskeerd nummer, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
 | GET | `/transactions` | Filters: `account_id`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
 
+### Finance Engine (Sprint 2)
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET/POST | `/categories` | Lijst / nieuwe categorie (`409` bij dubbele naam) |
+| PATCH/DELETE | `/categories/{id}` | Wijzigen / verwijderen (systeemcategorie verwijderen → `400`) |
+| GET/POST | `/rules` | Categorisatieregels; IBAN-regels worden gehasht, het antwoord toont het gemaskeerde nummer |
+| PATCH/DELETE | `/rules/{id}` | Regel wijzigen / verwijderen; daarna wordt alles opnieuw gecategoriseerd |
+| POST | `/categorize` | Regels opnieuw toepassen en terugkerende betalingen opnieuw detecteren |
+| PATCH | `/transactions/{id}` | `{category_id, create_rule}`: manuele categorie (`null` = terug naar automatisch); `create_rule` maakt een regel op tegenrekening of tegenpartij |
+| GET | `/recurring?status=` | Terugkerende betalingen (standaard zonder `ignored`), incl. `price_changed` |
+| PATCH | `/recurring/{id}` | Status (`confirmed`/`ignored`), naam, categorie |
+| GET/POST | `/budgets` | Budgetten (enkel uitgavencategorieën) |
+| PATCH/DELETE | `/budgets/{id}` | Budget wijzigen / verwijderen |
+| GET | `/budgets/status?month=YYYY-MM` | Besteed, resterend, percentage en status (`ok`/`warning` ≥ 80 %/`over`) |
+| GET/POST | `/savings-goals` | Spaardoelen met voortgang en benodigd bedrag per maand |
+| PATCH/DELETE | `/savings-goals/{id}` | Spaardoel wijzigen / verwijderen |
+| GET | `/summary/monthly?month=&currency=&account_id=` | Inkomsten, uitgaven, netto, transfers, per categorie met vorige maand, `data` (eerste/laatste verrichting, laatste import). Standaard de maand van de laatste verrichting. |
+| GET | `/summary/series?end_month=&months=` | Maandreeks (ook lege maanden) |
+
+`/transactions` heeft extra filters: `category_id`, `uncategorized`, `recurring`.
+
 Bedragen worden als decimale strings geserialiseerd (`"-123.45"`), nooit als JSON-getal.
 Importeren wijzigt enkel de lokale database; er is geen enkele schrijfactie richting de bank.
 

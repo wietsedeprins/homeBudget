@@ -4,8 +4,9 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: Sprint 1 (KBC Import) afgerond: KBC CSV-bestanden importeren met validatie,
-> deduplicatie en importgeschiedenis.
+> Status: Sprint 2 (Finance Engine) afgerond: automatische categorisatie met regels,
+> terugkerende betalingen, maandoverzichten, budgetten en spaardoelen bovenop de KBC-import
+> uit Sprint 1. De beheerschermen volgen in Sprint 3.
 
 ## Principes
 
@@ -58,6 +59,10 @@ Een bestand dat een of meer ongeldige rijen bevat, wordt volledig geweigerd (nie
 een foutmelding per rij. Overlappende exports opnieuw importeren is veilig: dubbele verrichtingen
 worden overgeslagen. Saldi zijn de laatst geïmporteerde, geen live KBC-saldi.
 
+Na elke import worden verrichtingen automatisch gecategoriseerd en terugkerende betalingen
+herkend. Opnieuw berekenen (bv. na een upgrade) gebeurt ook bij het starten van de backend, of manueel:
+`docker compose exec backend python -m app.cli process`
+
 ## Tests
 
 ```bash
@@ -70,5 +75,5 @@ Stoppen: `docker compose down` (data blijft bewaard in het volume `db-data`;
 
 Screenshots met **fictieve** testdata:
 
-![Overzicht](docs/screenshots/sprint1-overzicht.png)
+![Overzicht](docs/screenshots/sprint2-overzicht.png)
 ![Import](docs/screenshots/sprint1-import.png)

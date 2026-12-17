@@ -45,6 +45,38 @@ export type Account = {
   last_balance_date: string | null;
 };
 
+export type DataFreshness = {
+  first_transaction_date: string | null;
+  last_transaction_date: string | null;
+  last_import_at: string | null;
+};
+
+export type CategoryTotal = {
+  category_id: number | null;
+  name: string;
+  kind: "income" | "expense" | "transfer";
+  total: string;
+  count: number;
+  previous_total: string;
+  change: string;
+};
+
+export type MonthlySummary = {
+  month: string;
+  currency: string;
+  income: string;
+  expenses: string;
+  net: string;
+  transfers: string;
+  transaction_count: number;
+  uncategorized_count: number;
+  previous_month: string;
+  previous_income: string;
+  previous_expenses: string;
+  categories: CategoryTotal[];
+  data: DataFreshness;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -107,4 +139,8 @@ export async function uploadImport(
   const res = await fetchImpl(`${baseUrl}/imports`, { method: "POST", body: form });
   if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
   return (await res.json()) as ImportRecord;
+}
+
+export function fetchMonthlySummary(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
+  return getJson<MonthlySummary>("/summary/monthly", fetchImpl, baseUrl);
 }

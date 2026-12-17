@@ -59,6 +59,10 @@ class TransactionOut(BaseModel):
     transaction_type: Literal["credit", "debit"]
     source: str
     import_id: int
+    category_id: int | None
+    category_source: Literal["rule", "manual", "internal"] | None
+    is_recurring: bool
+    recurring_id: int | None
 
 
 class TransactionPage(BaseModel):

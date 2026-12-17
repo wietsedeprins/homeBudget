@@ -28,6 +28,9 @@ def get_transactions(
     date_from: date | None = None,
     date_to: date | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    category_id: int | None = None,
+    uncategorized: bool = False,
+    recurring: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> TransactionPage:
@@ -38,6 +41,12 @@ def get_transactions(
         filters.append(Transaction.booking_date >= date_from)
     if date_to is not None:
         filters.append(Transaction.booking_date <= date_to)
+    if category_id is not None:
+        filters.append(Transaction.category_id == category_id)
+    if uncategorized:
+        filters.append(Transaction.category_id.is_(None))
+    if recurring is not None:
+        filters.append(Transaction.is_recurring.is_(recurring))
     if q:
         pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         filters.append(

@@ -2,5 +2,24 @@
 
 from app.models.banking import Account, AuditLog, BankConnection, Import, Transaction
 from app.models.base import Base
+from app.models.finance import (
+    Budget,
+    CategorizationRule,
+    Category,
+    RecurringTransaction,
+    SavingsGoal,
+)
 
-__all__ = ["Account", "AuditLog", "BankConnection", "Base", "Import", "Transaction"]
+__all__ = [
+    "Account",
+    "AuditLog",
+    "BankConnection",
+    "Base",
+    "Budget",
+    "CategorizationRule",
+    "Category",
+    "Import",
+    "RecurringTransaction",
+    "SavingsGoal",
+    "Transaction",
+]
