@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     financeos_env: str = "development"
     financeos_import_dir: str = "/data/imports"
     financeos_cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Sleutel voor HMAC van rekeningnummers (IBAN's worden nooit voluit opgeslagen).
+    # Niet wijzigen na de eerste import: bestaande rekeningen worden dan niet meer herkend.
+    financeos_secret_key: SecretStr = SecretStr("")
+    financeos_max_upload_bytes: int = 10 * 1024 * 1024
 
     postgres_db: str = "financeos"
     postgres_user: str = "financeos"

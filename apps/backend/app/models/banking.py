@@ -1,0 +1,125 @@
+"""Bankgegevens: bronnen, rekeningen, imports en genormaliseerde transacties."""
+
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, Money
+
+
+class BankConnection(Base):
+    """Een gegevensbron, bv. ``kbc_csv`` of later een PSD2-provider."""
+
+    __tablename__ = "bank_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(50), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20), server_default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Account(Base):
+    """Bankrekening. Het IBAN wordt enkel als HMAC en gemaskeerd bewaard."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bank_connection_id: Mapped[int] = mapped_column(ForeignKey("bank_connections.id"))
+    iban_hmac: Mapped[str] = mapped_column(String(64), unique=True)
+    iban_masked: Mapped[str] = mapped_column(String(34))
+    name: Mapped[str | None] = mapped_column(String(100))
+    currency: Mapped[str] = mapped_column(String(3))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    bank_connection: Mapped[BankConnection] = relationship()
+
+
+class Import(Base):
+    """Eén importpoging van een bestand, ook als die mislukte."""
+
+    __tablename__ = "imports"
+    __table_args__ = (CheckConstraint("status IN ('completed', 'failed')", name="status_valid"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bank_connection_id: Mapped[int] = mapped_column(ForeignKey("bank_connections.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    file_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(20))
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    rows_total: Mapped[int] = mapped_column(server_default=text("0"))
+    rows_imported: Mapped[int] = mapped_column(server_default=text("0"))
+    rows_duplicate: Mapped[int] = mapped_column(server_default=text("0"))
+    rows_error: Mapped[int] = mapped_column(server_default=text("0"))
+    errors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Transaction(Base):
+    """Genormaliseerde bankverrichting. ``amount`` is negatief voor uitgaven."""
+
+    __tablename__ = "transactions"
+    __table_args__ = (
+        UniqueConstraint("account_id", "fingerprint", name="uq_transactions_account_fingerprint"),
+        Index(
+            "uq_transactions_account_external_id",
+            "account_id",
+            "external_transaction_id",
+            unique=True,
+            postgresql_where=text("external_transaction_id IS NOT NULL"),
+        ),
+        Index("ix_transactions_account_booking_date", "account_id", "booking_date"),
+        CheckConstraint("transaction_type IN ('credit', 'debit')", name="type_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    import_id: Mapped[int] = mapped_column(ForeignKey("imports.id"))
+    external_transaction_id: Mapped[str | None] = mapped_column(String(100))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    booking_date: Mapped[date] = mapped_column(Date)
+    value_date: Mapped[date | None] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    counterparty: Mapped[str | None] = mapped_column(String(255))
+    counterparty_iban_hmac: Mapped[str | None] = mapped_column(String(64), index=True)
+    counterparty_iban_masked: Mapped[str | None] = mapped_column(String(34))
+    structured_reference: Mapped[str | None] = mapped_column(String(50))
+    free_message: Mapped[str | None] = mapped_column(Text)
+    amount: Mapped[Money]
+    balance_after: Mapped[Money | None]
+    currency: Mapped[str] = mapped_column(String(3))
+    transaction_type: Mapped[str] = mapped_column(String(10))
+    # category_id en is_recurring volgen in Sprint 2 (Finance Engine).
+    source: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    account: Mapped[Account] = relationship()
+
+
+class AuditLog(Base):
+    """Belangrijke handelingen. Bevat nooit volledige rekeningnummers of transactiedetails."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(50))
+    entity: Mapped[str] = mapped_column(String(50))
+    entity_id: Mapped[int | None]
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -91,15 +91,16 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 4 – Claude MCP | MCP-server, read-only tools, API-koppeling, `.mcp.json`, AI-rapporten | Claude kan analyseren |
 | 5 – Automatisering & Security | Importdetectie, rapporten, meldingen, versleutelde back-ups, security review, integratietests | Eerste stabiele versie |
 
-**Huidige status:** Sprint 0 afgerond. Volgende: Sprint 1 (KBC Import).
+**Huidige status:** Sprint 1 afgerond. Volgende: Sprint 2 (Finance Engine).
 
 ## Commando's
 
 ```bash
-cp .env.example .env                 # eenmalig; zet POSTGRES_PASSWORD
+cp .env.example .env                 # eenmalig; zet POSTGRES_PASSWORD en FINANCEOS_SECRET_KEY
 docker compose up -d --build         # db (5432), backend (8000), frontend (3000), alles op 127.0.0.1
 docker compose ps
 ./scripts/test.sh                    # ruff + pytest + tsc + vitest (vereist draaiende db)
+docker compose exec backend python -m app.cli import /data/imports/<bestand>.csv
 
 # Backend lokaal (uv)
 cd apps/backend && uv sync
@@ -120,3 +121,8 @@ npm run dev | npm test | npm run typecheck | npm run build
 - Nieuwe modellen importeren in `app/models/__init__.py` zodat Alembic ze ziet; gebruik `Money` uit `app/models/base.py` voor bedragen.
 - Tests die PostgreSQL nodig hebben krijgen `@pytest.mark.db` en de fixture `database`.
 - UI-teksten in het Nederlands (nl-BE).
+- Nieuwe bankbron: implementeer `BankAdapter` (`app/imports/base.py`) en registreer in `app/imports/__init__.py`.
+- Imports zijn alles-of-niets; fout-/waarschuwingsberichten bevatten nooit celwaarden, bedragen of IBAN's.
+- Volledige IBAN's alleen in geheugen tijdens parsing; opslag via `iban_hmac()` + `mask_iban()`.
+- Frontend: bedragen komen als decimale strings uit de API; rekenen/formatteren met `lib/money.ts` (BigInt), nooit `Number()`/`parseFloat`.
+- Fictieve testbestanden staan in `apps/backend/tests/fixtures/kbc/`.

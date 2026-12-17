@@ -1,4 +1,6 @@
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
@@ -33,10 +35,11 @@ def test_readiness_reports_unavailable_without_database() -> None:
 
 @pytest.mark.db
 @pytest.mark.usefixtures("database")
-def test_readiness_with_database(client: TestClient) -> None:
+def test_readiness_with_database(client: TestClient, alembic_config: Config) -> None:
+    head = ScriptDirectory.from_config(alembic_config).get_current_head()
     response = client.get("/health/ready")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "ok", "migration_revision": "0001"}
+    assert response.json() == {"status": "ok", "database": "ok", "migration_revision": head}
 
 
 def test_no_payment_or_transfer_routes() -> None:

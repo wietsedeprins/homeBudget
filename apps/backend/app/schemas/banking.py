@@ -1,0 +1,68 @@
+"""API-schema's. Bedragen zijn ``Decimal`` en worden als string geserialiseerd (nooit float)."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ImportIssueOut(BaseModel):
+    row: int | None
+    column: str | None
+    message: str
+
+
+class ImportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    filename: str
+    status: Literal["completed", "failed"]
+    period_start: date | None
+    period_end: date | None
+    rows_total: int
+    rows_imported: int
+    rows_duplicate: int
+    rows_error: int
+    errors: list[ImportIssueOut]
+    warnings: list[ImportIssueOut]
+    created_at: datetime
+
+
+class AccountOut(BaseModel):
+    id: int
+    name: str | None
+    iban_masked: str
+    currency: str
+    provider: str
+    transaction_count: int
+    last_balance: Decimal | None
+    last_balance_date: date | None
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_id: int
+    booking_date: date
+    value_date: date | None
+    description: str
+    counterparty: str | None
+    counterparty_iban_masked: str | None
+    structured_reference: str | None
+    free_message: str | None
+    amount: Decimal
+    balance_after: Decimal | None
+    currency: str
+    transaction_type: Literal["credit", "debit"]
+    source: str
+    import_id: int
+
+
+class TransactionPage(BaseModel):
+    items: list[TransactionOut]
+    total: int
+    limit: int
+    offset: int

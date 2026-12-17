@@ -1,4 +1,4 @@
-/** Client voor de FinanceOS-backend (read-only). */
+/** Client voor de FinanceOS-backend. Enkel lezen, plus het uploaden van exportbestanden. */
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(
   /\/+$/,
@@ -16,8 +16,64 @@ export type BackendState =
   | { kind: "degraded" }
   | { kind: "offline" };
 
+export type ImportIssue = { row: number | null; column: string | null; message: string };
+
+export type ImportRecord = {
+  id: number;
+  filename: string;
+  status: "completed" | "failed";
+  period_start: string | null;
+  period_end: string | null;
+  rows_total: number;
+  rows_imported: number;
+  rows_duplicate: number;
+  rows_error: number;
+  errors: ImportIssue[];
+  warnings: ImportIssue[];
+  created_at: string;
+};
+
+export type Account = {
+  id: number;
+  name: string | null;
+  iban_masked: string;
+  currency: string;
+  provider: string;
+  transaction_count: number;
+  /** Decimale string, bv. "2519.55" */
+  last_balance: string | null;
+  last_balance_date: string | null;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+type FetchImpl = typeof fetch;
+
+async function getJson<T>(path: string, fetchImpl: FetchImpl, baseUrl: string): Promise<T> {
+  const res = await fetchImpl(`${baseUrl}${path}`, { cache: "no-store" });
+  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  return (await res.json()) as T;
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+  } catch {
+    // geen JSON
+  }
+  return `Serverfout (${res.status})`;
+}
+
 export async function fetchBackendState(
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchImpl = fetch,
   baseUrl: string = API_URL,
 ): Promise<BackendState> {
   try {
@@ -30,4 +86,25 @@ export async function fetchBackendState(
   } catch {
     return { kind: "offline" };
   }
+}
+
+export function fetchImports(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
+  return getJson<ImportRecord[]>("/imports", fetchImpl, baseUrl);
+}
+
+export function fetchAccounts(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
+  return getJson<Account[]>("/accounts", fetchImpl, baseUrl);
+}
+
+export async function uploadImport(
+  file: File,
+  fetchImpl: FetchImpl = fetch,
+  baseUrl: string = API_URL,
+): Promise<ImportRecord> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("provider", "kbc_csv");
+  const res = await fetchImpl(`${baseUrl}/imports`, { method: "POST", body: form });
+  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  return (await res.json()) as ImportRecord;
 }
