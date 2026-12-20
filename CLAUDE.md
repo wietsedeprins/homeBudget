@@ -93,14 +93,16 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 6 – Besparingen & rekeningen | Besparingskansen met onderbouwing, rekeningbeheer (soort, verbergen), filter per rekening | Versie 1.1 |
 | 7 – Cashflowvoorspelling | Verwacht saldo 30/60/90 dagen, drempel per rekening, waarschuwingen, MCP-tool | Versie 1.2 |
 | 8 – Gegevensbeheer & gezin | Import ongedaan maken, rekening verwijderen, alles wissen, export; gezinsleden, analyse per persoon, verdeling gezamenlijke kosten, kosten per categorie, MCP-tool | Versie 1.3 |
+| 9 – Thuisserver | Proxmox-VM achter Nginx Proxy Manager (HTTPS), enkel LAN/Tailscale, Secure-cookie, MCP via HTTPS, back-ups naar NAS, `docs/DEPLOY.md` | Versie 1.4 |
 
-**Huidige status:** Sprint 8 afgerond – versie 1.3. Nieuwe wensen als losse verbeteringen of een volgende sprint
+**Huidige status:** Sprint 9 afgerond – versie 1.4. Nieuwe wensen als losse verbeteringen of een volgende sprint
 (kandidaten uit het ontwerp, versie 2: extra banken, Open Banking).
 
 ## Commando's
 
 ```bash
 ./scripts/setup.sh                   # .env aanmaken/aanvullen (sterke secrets) + stack starten
+./scripts/setup.sh --server <LAN-IP> # idem op een thuisserver (zie docs/DEPLOY.md)
 docker compose up -d --build         # db (5432), backend (8000), frontend (3000), alles op 127.0.0.1
 docker compose ps
 ./scripts/test.sh                    # ruff + pytest + tsc + vitest + MCP (vereist draaiende db)
@@ -116,6 +118,7 @@ uv run alembic upgrade head
 
 # MCP-server (Claude)
 ./scripts/mcp-setup.sh               # bouwt apps/mcp-server + token in ~/.financeos/mcp-token
+./scripts/mcp-setup.sh --remote https://<adres> <gebruiker>@<server>   # Claude ↔ thuisserver
 
 # Frontend lokaal
 cd apps/frontend && npm ci
@@ -172,5 +175,9 @@ npm run dev | npm test | npm run typecheck | npm run build
   opnieuw. Exports via `export_csv()` (gemaskeerd, formule-injectiebescherming).
 - Gezinsanalyse in `app/analytics/household.py` (groepen als `AccountScope`); bedragen komen uit
   `monthly_summary()`. Rekeningnummers van gezinsleden enkel als `iban_hmac` + `iban_masked`.
+- Thuisserver (`docs/DEPLOY.md`): enkel de frontend mag buiten 127.0.0.1 luisteren
+  (`FINANCEOS_FRONTEND_BIND`); db en backend nooit. De proxy geeft `Authorization` enkel door
+  voor `GET mcp/*` (`Bearer fos_…`), nergens anders. `FINANCEOS_ENV=production` = geen `/docs`.
+  De MCP-server leest de API-URL uit `FINANCEOS_API_URL` of `~/.financeos/api-url`.
 - Frontend-proxy: padsegmenten zonder punt (`/data/export/transactions`, niet `….csv`); de
   bestandsnaam komt uit `Content-Disposition`.

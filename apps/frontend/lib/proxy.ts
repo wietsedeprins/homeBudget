@@ -2,6 +2,18 @@ const REQUEST_HEADERS = ["cookie", "content-type", "accept"];
 const RESPONSE_HEADERS = ["content-type", "content-disposition", "set-cookie", "cache-control"];
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
+const MCP_BEARER = /^Bearer fos_[A-Za-z0-9_-]{20,}$/;
+
+/**
+ * Het API-token van de MCP-server (Claude op een andere computer) mag enkel mee voor
+ * lees-verzoeken onder /mcp; de backend controleert het token zelf. Andere routes krijgen
+ * nooit een Authorization-header, en MCP-verzoeken nooit een sessiecookie.
+ */
+function mcpAuthorization(request: Request, path: string[]): string | null {
+  if (request.method !== "GET" || path[0] !== "mcp") return null;
+  const value = request.headers.get("authorization");
+  return value !== null && MCP_BEARER.test(value) ? value : null;
+}
 
 /** Wijzigende verzoeken moeten van deze site komen (CSRF-bescherming bovenop SameSite). */
 export function sameOrigin(request: Request): boolean {
@@ -31,10 +43,13 @@ export async function forwardToBackend(
   target.search = new URL(request.url).search;
 
   const headers = new Headers();
+  const authorization = mcpAuthorization(request, path);
   for (const name of REQUEST_HEADERS) {
+    if (authorization !== null && name === "cookie") continue;
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  if (authorization !== null) headers.set("authorization", authorization);
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   let upstream: Response;
   try {

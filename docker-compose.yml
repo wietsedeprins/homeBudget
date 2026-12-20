@@ -1,4 +1,6 @@
-# FinanceOS – lokale omgeving. Alle poorten zijn alleen bereikbaar via 127.0.0.1.
+# FinanceOS. Alle poorten zijn standaard alleen bereikbaar via 127.0.0.1.
+# Op een thuisserver (docs/DEPLOY.md) mag enkel de frontend via FINANCEOS_FRONTEND_BIND op een
+# LAN-adres luisteren, achter een HTTPS-reverse proxy; database en backend blijven lokaal.
 name: financeos
 
 # Hardening: geen extra rechten via setuid, geen Linux-capabilities voor de app-containers.
@@ -63,7 +65,7 @@ services:
     ports:
       - "127.0.0.1:${FINANCEOS_BACKEND_PORT:-8000}:8000"
     volumes:
-      # Mappen op de Mac; instelbaar zodat de integratietests nooit je echte data raken.
+      # Mappen op de host; instelbaar zodat de integratietests nooit je echte data raken.
       - ${FINANCEOS_IMPORT_PATH:-./data/imports}:/data/imports:ro
       - ${FINANCEOS_BACKUP_PATH:-./data/backups}:/data/backups
     depends_on:
@@ -80,7 +82,7 @@ services:
       # De browser praat enkel met de frontend; die stuurt /api/backend/* door naar de backend.
       FINANCEOS_BACKEND_URL: http://backend:8000
     ports:
-      - "127.0.0.1:${FINANCEOS_FRONTEND_PORT:-3000}:3000"
+      - "${FINANCEOS_FRONTEND_BIND:-127.0.0.1}:${FINANCEOS_FRONTEND_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy

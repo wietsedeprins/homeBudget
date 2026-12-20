@@ -1,0 +1,249 @@
+# FinanceOS op een thuisserver (Proxmox-VM + Nginx Proxy Manager)
+
+Deze handleiding zet FinanceOS op een **Docker-VM in Proxmox**, bereikbaar **enkel op het
+thuisnetwerk of via Tailscale**, achter een bestaande **Nginx Proxy Manager** (NPM) die HTTPS
+verzorgt. Claude op je Mac praat via HTTPS met de MCP-leesroutes.
+
+FinanceOS blijft een lokale toepassing: **zet niets open naar internet** (geen port forwarding
+op je router). De saldi blijven "laatst geïmporteerd", niet live.
+
+```
+ Mac / gsm (LAN of Tailscale)
+        │ https://financeos.<jouwdomein>
+        ▼
+ Nginx Proxy Manager (TLS) ──http──▶ VM: frontend :3000 ──▶ backend :8000 (127.0.0.1)
+                                                        └─▶ PostgreSQL :5432 (127.0.0.1)
+```
+
+Enkel de frontend is bereikbaar voor NPM; database en backend luisteren altijd op `127.0.0.1`
+van de VM. Alles gaat via de frontend-proxy (`/api/backend/*`), die de sessiecookie
+doorgeeft en het MCP-token **enkel** voor `GET /api/backend/mcp/*`.
+
+## 1. De VM voorbereiden
+
+Een Debian 12/13- of Ubuntu 24.04-VM met Docker Engine en de compose-plugin
+(2 vCPU, 2–4 GB RAM, 20 GB schijf volstaat). De images zijn multi-arch, dus amd64 werkt.
+
+```bash
+sudo apt update && sudo apt install -y git openssl ca-certificates
+docker compose version          # moet v2 tonen
+sudo usermod -aG docker "$USER" # daarna opnieuw aanmelden
+```
+
+Geef de VM een **vast IP-adres** (DHCP-reservatie op je router), bv. `192.168.1.20`.
+Hieronder heet het adres van NPM `192.168.1.10`.
+
+## 2. Installeren
+
+```bash
+cd ~
+git clone https://github.com/wietsedeprins/homeBudget.git
+cd homeBudget
+```
+
+(Is de repository privé, gebruik dan een *deploy key* (enkel lezen) of `gh auth login` op de VM.)
+
+**Verhuis je van de Mac?** Kopieer dan *eerst* `FINANCEOS_SECRET_KEY` en
+`FINANCEOS_BACKUP_PASSPHRASE` uit de `.env` van je Mac naar een nieuwe `.env` op de server
+(`cp .env.example .env`, waarden invullen, `chmod 600 .env`). Met een andere sleutel worden je
+rekeningen niet meer herkend en kan de back-up niet worden teruggezet. Zie stap 7.
+
+Kies hoe NPM de frontend bereikt:
+
+**A. NPM draait op een andere VM/LXC** (meest voorkomend):
+
+```bash
+./scripts/setup.sh --server 192.168.1.20
+```
+
+Dit zet in `.env`: `FINANCEOS_ENV=production` (geen `/docs`), `FINANCEOS_COOKIE_SECURE=true`
+(sessiecookie enkel over HTTPS) en `FINANCEOS_FRONTEND_BIND=192.168.1.20`; de overige secrets
+worden aangemaakt zoals op de Mac. Daarna bouwt en start de stack.
+
+**B. NPM draait als container op deze zelfde Docker-VM:** laat de frontend op `127.0.0.1` en
+hang hem in het Docker-netwerk van NPM:
+
+```bash
+docker network ls                       # zoek het netwerk van NPM, bv. npm_default
+cp .env.example .env && chmod 600 .env  # (of je .env van de Mac, zie hierboven)
+cat >> .env <<'ENV'
+FINANCEOS_ENV=production
+FINANCEOS_COOKIE_SECURE=true
+COMPOSE_FILE=docker-compose.yml:docker-compose.npm-network.yml
+FINANCEOS_PROXY_NETWORK=npm_default
+ENV
+./scripts/setup.sh
+```
+
+In NPM gebruik je dan als doel `financeos`, poort `3000`.
+
+Controle op de VM:
+
+```bash
+docker compose ps                         # alle drie "healthy"
+curl -fsS http://127.0.0.1:8000/health/ready
+```
+
+## 3. Een naam en een certificaat
+
+Kies een naam die enkel thuis bestaat, bv. `financeos.<jouwdomein>` (vermijd `.local`).
+
+- **DNS thuis:** maak in je router, Pi-hole of AdGuard een record
+  `financeos.<jouwdomein> → 192.168.1.10` (het adres van NPM).
+- **Certificaat (aanbevolen):** heb je een eigen domein, vraag dan in NPM een Let's Encrypt-
+  certificaat aan met een **DNS-challenge** (bv. Cloudflare-API-token). Zo heb je een geldig
+  certificaat zonder iets naar internet open te zetten, en vertrouwen browser én de
+  MCP-server (Node.js) het zonder extra stappen.
+- **Zonder domein:** een eigen (zelfondertekend) certificaat kan, maar dan moet je het op elk
+  toestel vertrouwen: op de Mac in Sleutelhangertoegang ("Altijd vertrouwen") én voor Claude
+  via `NODE_EXTRA_CA_CERTS` (zie stap 8).
+
+## 4. Proxy host in Nginx Proxy Manager
+
+*Hosts → Proxy Hosts → Add Proxy Host*:
+
+| Veld | Waarde |
+|---|---|
+| Domain Names | `financeos.<jouwdomein>` |
+| Scheme | `http` |
+| Forward Hostname / IP | `192.168.1.20` (variant B: `financeos`) |
+| Forward Port | `3000` |
+| Block Common Exploits | aan |
+| Websockets Support | niet nodig |
+| Access List | aanbevolen: enkel je LAN (bv. `192.168.1.0/24`) en Tailscale (`100.64.0.0/10`) |
+
+Tab **SSL**: het certificaat uit stap 3, **Force SSL** aan, **HTTP/2** aan, **HSTS** aan.
+
+Open daarna `https://financeos.<jouwdomein>` en meld je aan (of maak het eerste account aan).
+Gebruik **altijd** het https-adres: met `FINANCEOS_COOKIE_SECURE=true` werkt aanmelden over
+`http://192.168.1.20:3000` bewust niet.
+
+## 5. Firewall: poort 3000 enkel voor NPM
+
+Docker zet gepubliceerde poorten rechtstreeks in iptables en **omzeilt ufw**. Filter daarom in
+**Proxmox** (VM → Firewall), dat vóór de VM werkt:
+
+1. *Firewall → Options*: Firewall **Yes**, Input Policy **DROP**; zet bij de netwerkkaart van
+   de VM ook `firewall=1` aan (Hardware → Network Device).
+2. Regels (*Firewall → Add*), van boven naar onder:
+   - IN, ACCEPT, Source `192.168.1.10`, Protocol tcp, Dest. port `3000` (NPM → frontend);
+   - IN, ACCEPT, Source `192.168.1.0/24`, Protocol tcp, Dest. port `22` (ssh vanaf het LAN);
+   - IN, ACCEPT, Protocol icmp (optioneel).
+3. Zet de firewall ook aan op datacenter- en node-niveau (*Datacenter → Firewall → Options*),
+   anders worden VM-regels niet toegepast. Zorg dat je eigen beheer-toegang (8006, 22) er op
+   datacenterniveau doorheen mag voordat je dat doet.
+
+Bij variant B (NPM op dezelfde VM) is poort 3000 niet gepubliceerd buiten `127.0.0.1`; open
+dan de poorten van NPM zelf (443, en 81 enkel vanaf je LAN).
+
+Controle vanaf een ander toestel dan NPM: `curl -m 3 http://192.168.1.20:3000` moet falen.
+
+## 6. Tailscale (onderweg)
+
+Je hoeft Tailscale niet op de FinanceOS-VM te zetten. Twee eenvoudige opties:
+
+- **Subnet router:** een toestel in je LAN (bv. de NPM-host of een kleine LXC) adverteert je
+  thuisnetwerk: `tailscale up --advertise-routes=192.168.1.0/24`, en keur de route goed in de
+  Tailscale-beheerconsole.
+- **DNS:** voeg in de beheerconsole bij *DNS → Nameservers → Split DNS* je thuis-DNS-server
+  (bv. Pi-hole) toe voor `<jouwdomein>`, zodat `financeos.<jouwdomein>` ook onderweg naar
+  `192.168.1.10` wijst.
+
+Laat de Access List in NPM `100.64.0.0/10` toe als NPM het verkeer van de subnet router als
+Tailscale-adres ziet (bij een subnet router met SNAT zie je meestal het LAN-adres van die router).
+
+## 7. Gegevens van de Mac overzetten
+
+Op de **Mac** (de stack draait nog):
+
+```bash
+docker compose exec backend python -m app.cli backup
+ls -t data/backups | head -1                 # de nieuwste .fosbak
+scp data/backups/<bestand>.fosbak <gebruiker>@192.168.1.20:homeBudget/data/backups/
+```
+
+(Staan de back-ups van de server elders, kopieer dan naar die map: `FINANCEOS_BACKUP_PATH`.)
+
+Op de **server** (met dezelfde `FINANCEOS_SECRET_KEY` en `FINANCEOS_BACKUP_PASSPHRASE`):
+
+```bash
+docker compose exec -it backend python -m app.cli restore /data/backups/<bestand>.fosbak
+docker compose restart backend
+```
+
+Typ `HERSTEL` als erom gevraagd wordt. Je account, rekeningen, regels en importgeschiedenis
+komen mee. Werkt alles, stop dan de stack op de Mac (`docker compose down`, het volume pas
+verwijderen als je zeker bent). Zie ook `docs/BACKUP.md`.
+
+## 8. Claude op je Mac
+
+De MCP-server blijft op je Mac draaien en praat via HTTPS met
+`https://financeos.<jouwdomein>/api/backend` (enkel de read-only `/mcp`-routes). Het token
+wordt via ssh op de server aangemaakt en enkel op je Mac bewaard (`~/.financeos/mcp-token`,
+rechten 600); de URL komt in `~/.financeos/api-url`.
+
+```bash
+# op de Mac, in je kloon van de repository; ssh-toegang tot de VM nodig
+./scripts/mcp-setup.sh --remote https://financeos.<jouwdomein> <gebruiker>@192.168.1.20
+```
+
+Kwam je database van de Mac, dan bestaat het token `claude` al; trek het eerst in op de
+server (`docker compose exec backend python -m app.cli revoke-token claude`) of geef een
+andere naam als laatste argument. Staat de repository op de server niet in `~/homeBudget`,
+zet dan `FINANCEOS_REMOTE_DIR`.
+
+Daarna werkt `.mcp.json` (Claude Code) zonder aanpassing. Voor Claude Desktop: zie
+`docs/API.md`; `FINANCEOS_API_URL` hoeft niet in de config als `~/.financeos/api-url` bestaat.
+
+**Zelfondertekend certificaat:** voeg aan de `env` van de MCP-server toe:
+`"NODE_EXTRA_CA_CERTS": "/Users/<jij>/.financeos/ca.pem"` (het CA-certificaat, geen sleutel).
+
+Terug naar de lokale backend: `./scripts/mcp-setup.sh` (zonder `--remote`) verwijdert
+`~/.financeos/api-url`.
+
+## 9. KBC-exports inlezen
+
+- **Via de webinterface** (pagina Import): het eenvoudigst, ook vanaf je gsm via Tailscale.
+- **Gedeelde map:** zet `FINANCEOS_IMPORT_PATH` in `.env` op een map die je bv. via SMB
+  vult; nieuwe CSV's worden automatisch ingelezen (`FINANCEOS_AUTO_IMPORT`). De backend leest
+  die map enkel (read-only mount).
+
+## 10. Back-ups naar je NAS
+
+De VM-back-up van Proxmox (vzdump) is handig, maar geen vervanging: kopieer de versleutelde
+FinanceOS-back-ups ook naar een andere schijf. Koppel een NAS-share op de VM, bv. NFS:
+
+```bash
+sudo apt install -y nfs-common
+sudo mkdir -p /mnt/nas/financeos/backups
+echo 'nas.thuis:/volume1/financeos /mnt/nas/financeos nfs defaults,_netdev,nofail 0 0' | sudo tee -a /etc/fstab
+sudo mount -a
+sudo chown 10001:10001 /mnt/nas/financeos/backups   # gebruiker van de backend-container
+```
+
+Zet in `.env` `FINANCEOS_BACKUP_PATH=/mnt/nas/financeos/backups` en herstart:
+`docker compose up -d`. Controleer op de pagina **Systeem** dat de volgende back-up en de
+hersteltest slagen. De bestanden zijn al versleuteld (AES-256-GCM); bewaar de wachtwoordzin
+en `FINANCEOS_SECRET_KEY` in je wachtwoordbeheerder, niet op de NAS.
+
+## 11. Bijwerken
+
+```bash
+cd ~/homeBudget
+docker compose exec backend python -m app.cli backup   # voor de zekerheid
+git pull
+docker compose up -d --build --wait
+```
+
+Migraties lopen automatisch bij het starten van de backend. `docker image prune` ruimt oude
+images op.
+
+## Controlelijst
+
+- [ ] Geen port forwarding op de router; enkel LAN + Tailscale.
+- [ ] `FINANCEOS_ENV=production`, `FINANCEOS_COOKIE_SECURE=true` in `.env` (rechten 600).
+- [ ] Poort 3000 enkel bereikbaar vanaf NPM (Proxmox-firewall of variant B).
+- [ ] NPM: geldig certificaat, Force SSL, HSTS, Access List.
+- [ ] Back-ups op de NAS; hersteltest groen op **Systeem**.
+- [ ] `FINANCEOS_SECRET_KEY` en `FINANCEOS_BACKUP_PASSPHRASE` in je wachtwoordbeheerder.
+- [ ] Claude: `./scripts/mcp-setup.sh --remote …` geeft "OK".

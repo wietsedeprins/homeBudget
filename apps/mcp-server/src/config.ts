@@ -1,7 +1,9 @@
 /**
  * Configuratie uit environment variables. Het token komt uit FINANCEOS_API_TOKEN of uit een
  * bestand (FINANCEOS_API_TOKEN_FILE, standaard ~/.financeos/mcp-token, rechten 600) en wordt
- * nooit gelogd of teruggegeven.
+ * nooit gelogd of teruggegeven. De backend-URL komt uit FINANCEOS_API_URL, anders uit
+ * ~/.financeos/api-url (FINANCEOS_API_URL_FILE; geschreven door mcp-setup.sh --remote), anders
+ * de lokale backend.
  */
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -14,6 +16,17 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 export class ConfigError extends Error {}
 
 export const DEFAULT_TOKEN_FILE = join(homedir(), ".financeos", "mcp-token");
+export const DEFAULT_URL_FILE = join(homedir(), ".financeos", "api-url");
+const LOCAL_URL = "http://127.0.0.1:8000";
+
+function readApiUrl(env: NodeJS.ProcessEnv): string {
+  if (env.FINANCEOS_API_URL?.trim()) return env.FINANCEOS_API_URL.trim();
+  try {
+    return readFileSync(env.FINANCEOS_API_URL_FILE || DEFAULT_URL_FILE, "utf8").trim() || LOCAL_URL;
+  } catch {
+    return LOCAL_URL;
+  }
+}
 
 function readToken(env: NodeJS.ProcessEnv): string {
   if (env.FINANCEOS_API_TOKEN) return env.FINANCEOS_API_TOKEN.trim();
@@ -31,7 +44,7 @@ function readToken(env: NodeJS.ProcessEnv): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const rawUrl = (env.FINANCEOS_API_URL ?? "http://127.0.0.1:8000").trim();
+  const rawUrl = readApiUrl(env);
   let url: URL;
   try {
     url = new URL(rawUrl);

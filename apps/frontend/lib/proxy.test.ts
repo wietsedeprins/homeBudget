@@ -30,6 +30,32 @@ describe("forwardToBackend", () => {
     await expect(res.json()).resolves.toEqual({ ok: true });
   });
 
+  it("stuurt het MCP-token enkel door voor GET onder /mcp, zonder cookie", async () => {
+    const token = "Bearer fos_abcdefghijklmnopqrstuvwxyz012345";
+    const send = async (method: string, path: string[], authorization: string) => {
+      const fetchMock = vi.fn().mockResolvedValue(upstream(200, "{}"));
+      await forwardToBackend(
+        new Request(`https://financeos.thuis/api/backend/${path.join("/")}`, {
+          method,
+          headers: { authorization, cookie: "financeos_session=abc" },
+          body: method === "GET" ? undefined : "{}",
+        }),
+        path,
+        "http://backend:8000",
+        fetchMock,
+      );
+      return fetchMock.mock.calls[0][1].headers as Headers;
+    };
+    const mcp = await send("GET", ["mcp", "balances"], token);
+    expect(mcp.get("authorization")).toBe(token);
+    expect(mcp.get("cookie")).toBeNull();
+    expect((await send("GET", ["transactions"], token)).get("authorization")).toBeNull();
+    expect((await send("POST", ["mcp", "balances"], token)).get("authorization")).toBeNull();
+    const odd = await send("GET", ["mcp", "balances"], "Basic dXNlcjpwYXNz");
+    expect(odd.get("authorization")).toBeNull();
+    expect(odd.get("cookie")).toBe("financeos_session=abc");
+  });
+
   it("geeft een download (CSV-export) door met bestandsnaam", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       upstream(200, "\ufeffDatum;Bedrag\r\n", {

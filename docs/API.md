@@ -1,6 +1,7 @@
 # API & MCP-tools
 
-De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/docs.
+De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/docs
+(niet beschikbaar met `FINANCEOS_ENV=production`, zoals op een thuisserver).
 
 ## Endpoints
 
@@ -225,7 +226,8 @@ Configuratie (environment):
 
 | Variabele | Standaard | |
 |---|---|---|
-| `FINANCEOS_API_URL` | `http://127.0.0.1:8000` | http enkel voor localhost, anders https |
+| `FINANCEOS_API_URL` | uit `~/.financeos/api-url`, anders `http://127.0.0.1:8000` | http enkel voor localhost, anders https |
+| `FINANCEOS_API_URL_FILE` | `~/.financeos/api-url` | Geschreven door `mcp-setup.sh --remote` |
 | `FINANCEOS_API_TOKEN` | – | Token; anders uit het tokenbestand |
 | `FINANCEOS_API_TOKEN_FILE` | `~/.financeos/mcp-token` | Moet rechten 600 hebben |
 | `FINANCEOS_API_TIMEOUT_MS` | `15000` | |
@@ -237,6 +239,18 @@ docker compose up -d
 ./scripts/mcp-setup.sh            # bouwt de server, maakt token 'claude', schrijft ~/.financeos/mcp-token
 ```
 
+**Thuisserver** (`docs/DEPLOY.md`): de MCP-server draait op de Mac en praat via HTTPS met de
+frontend-proxy, `https://<adres>/api/backend/mcp/...`. De proxy geeft de header
+`Authorization: Bearer fos_…` enkel door voor `GET /api/backend/mcp/*` (zonder cookie);
+de backend controleert het token zoals altijd.
+
+```bash
+./scripts/mcp-setup.sh --remote https://financeos.<jouwdomein> <gebruiker>@<server>
+```
+
+Dit maakt het token via ssh op de server aan en schrijft `~/.financeos/mcp-token` en
+`~/.financeos/api-url` op de Mac.
+
 Tokens beheren: `docker compose exec backend python -m app.cli list-tokens | revoke-token <naam> | create-token <naam>`.
 
 **Claude Code:** `.mcp.json` in de root van de repository (wordt bij de eerste start ter
@@ -247,8 +261,7 @@ goedkeuring aangeboden):
   "mcpServers": {
     "financeos": {
       "command": "node",
-      "args": ["apps/mcp-server/dist/index.js"],
-      "env": { "FINANCEOS_API_URL": "http://127.0.0.1:8000" }
+      "args": ["apps/mcp-server/dist/index.js"]
     }
   }
 }

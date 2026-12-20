@@ -57,7 +57,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="FinanceOS API", version=__version__, lifespan=lifespan)
+    # In productie (thuisserver) geen OpenAPI-pagina's: die zijn via de frontend-proxy bereikbaar.
+    docs = settings.financeos_env != "production"
+    app = FastAPI(
+        title="FinanceOS API",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

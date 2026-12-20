@@ -4,7 +4,9 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: **versie 1.3** – Sprint 8 (gegevensbeheer en gezinsanalyse) afgerond: imports
+> Status: **versie 1.4** – Sprint 9 (thuisserver): FinanceOS op een Proxmox-VM achter Nginx
+> Proxy Manager, enkel thuis of via Tailscale, met Claude via HTTPS
+> ([docs/DEPLOY.md](docs/DEPLOY.md)); bovenop versie 1.3 – Sprint 8 (gegevensbeheer en gezinsanalyse) afgerond: imports
 > ongedaan maken, rekeningen verwijderen, alles wissen en exporteren, plus een gezinsoverzicht
 > per persoon met verdeling van de gezamenlijke kosten; bovenop Sprint 7 (verwacht saldo voor de
 > komende 30/60/90 dagen met waarschuwingen), Sprint 6 (besparingskansen,
@@ -31,6 +33,7 @@ TypeScript MCP-server · Docker Compose · Pytest + Vitest
 - [Security](docs/SECURITY.md)
 - [API & MCP-tools](docs/API.md)
 - [Back-up en herstel](docs/BACKUP.md)
+- [Installeren op een thuisserver (Proxmox, Nginx Proxy Manager, Tailscale)](docs/DEPLOY.md)
 - [Security review](docs/SECURITY_REVIEW.md)
 - [Richtlijnen voor Claude Code](CLAUDE.md)
 
@@ -148,6 +151,17 @@ claude                      # in deze map: keur de server 'financeos' uit .mcp.j
 Vraag daarna bv. "Maak het maandrapport van vorige maand" of "Waar ging mijn geld naartoe dit
 kwartaal?". Claude kan enkel lezen, ziet geen volledige rekeningnummers of mededelingen, en de
 cijfers komen altijd uit FinanceOS. Claude Desktop en tokenbeheer: zie [docs/API.md](docs/API.md).
+
+Draait FinanceOS op een thuisserver, dan koppel je Claude op de Mac via HTTPS:
+`./scripts/mcp-setup.sh --remote https://financeos.<jouwdomein> <gebruiker>@<server>`
+(zie [docs/DEPLOY.md](docs/DEPLOY.md)).
+
+## Thuisserver
+
+FinanceOS kan ook op een Linux-VM (bv. Proxmox) draaien achter een HTTPS-reverse proxy, enkel
+bereikbaar op het thuisnetwerk of via Tailscale: `./scripts/setup.sh --server <LAN-IP>`.
+Stap voor stap, inclusief firewall, back-ups naar een NAS en verhuizen van de Mac:
+[docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Tests
 
