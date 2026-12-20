@@ -1,0 +1,19 @@
+# Optioneel: Nginx Proxy Manager draait op dezelfde Docker-host als FinanceOS.
+# De frontend komt dan ook in het Docker-netwerk van NPM (alias "financeos"), zodat NPM hem
+# rechtstreeks bereikt en poort 3000 op de host op 127.0.0.1 kan blijven.
+# Activeren in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.npm-network.yml
+#   FINANCEOS_PROXY_NETWORK=<netwerk van NPM, zie: docker network ls>
+# In NPM: Forward Hostname "financeos", poort 3000. Zie docs/DEPLOY.md.
+services:
+  frontend:
+    networks:
+      default:
+      proxy:
+        aliases:
+          - financeos
+
+networks:
+  proxy:
+    external: true
+    name: ${FINANCEOS_PROXY_NETWORK:-npm_default}

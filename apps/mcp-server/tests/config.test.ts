@@ -10,7 +10,8 @@ const TOKEN = "fos_abcdefghijklmnopqrstuvwxyz012345";
 
 describe("loadConfig", () => {
   it("gebruikt standaard de lokale backend", () => {
-    expect(loadConfig({ FINANCEOS_API_TOKEN: TOKEN })).toEqual({
+    const noFile = join(tmpdir(), "bestaat-niet", "api-url");
+    expect(loadConfig({ FINANCEOS_API_TOKEN: TOKEN, FINANCEOS_API_URL_FILE: noFile })).toEqual({
       apiUrl: "http://127.0.0.1:8000",
       apiToken: TOKEN,
       timeoutMs: 15000,
@@ -44,5 +45,18 @@ describe("loadConfig", () => {
     expect(loadConfig(env("https://financeos.example")).apiUrl).toBe("https://financeos.example");
     expect(() => loadConfig(env("http://192.168.1.10:8000"))).toThrow(ConfigError);
     expect(() => loadConfig(env("geen url"))).toThrow(ConfigError);
+  });
+
+  it("leest de server-URL uit een bestand als FINANCEOS_API_URL ontbreekt", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fos-"));
+    const file = join(dir, "api-url");
+    writeFileSync(file, "https://financeos.thuis/api/backend/\n");
+    const env = { FINANCEOS_API_TOKEN: TOKEN, FINANCEOS_API_URL_FILE: file };
+    expect(loadConfig(env).apiUrl).toBe("https://financeos.thuis/api/backend");
+    expect(loadConfig({ ...env, FINANCEOS_API_URL: "http://localhost:8000" }).apiUrl).toBe(
+      "http://localhost:8000",
+    );
+    writeFileSync(file, "http://192.168.1.10:3000/api/backend\n");
+    expect(() => loadConfig(env)).toThrow(/https/);
   });
 });

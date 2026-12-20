@@ -179,6 +179,31 @@ Volledige review met bevindingen en restrisico's: [SECURITY_REVIEW.md](SECURITY_
   2026 met 18 kolomnamen en 20 cellen per rij) worden aanvaard; die kolommen worden niet
   ingelezen en de import meldt dat in één waarschuwing.
 
+## Maatregelen Sprint 9 (thuisserver)
+
+Zie `docs/DEPLOY.md` voor de installatie op een Proxmox-VM achter Nginx Proxy Manager.
+
+- **Niet op internet**: enkel thuisnetwerk of Tailscale, geen port forwarding. NPM beperkt
+  bovendien met een Access List tot het LAN en `100.64.0.0/10`.
+- **Enkel de frontend** mag buiten `127.0.0.1` luisteren (`FINANCEOS_FRONTEND_BIND`, een
+  LAN-adres, niet `0.0.0.0`); database en backend blijven hard op `127.0.0.1`.
+  Docker omzeilt ufw, dus poort 3000 wordt in de Proxmox-firewall beperkt tot het adres van
+  NPM, of NPM bereikt de frontend via een gedeeld Docker-netwerk
+  (`docker-compose.npm-network.yml`) zonder gepubliceerde LAN-poort.
+- **HTTPS**: TLS eindigt in NPM (Force SSL, HSTS); `FINANCEOS_COOKIE_SECURE=true` zodat de
+  sessiecookie nooit over http gaat. `./scripts/setup.sh --server <ip>` zet dit samen met
+  `FINANCEOS_ENV=production`, waarmee `/docs`, `/redoc` en `/openapi.json` uit staan.
+- **MCP over het netwerk**: de frontend-proxy geeft `Authorization` enkel door bij
+  `GET /api/backend/mcp/*` en enkel in de vorm `Bearer fos_…`; dan gaat er geen sessiecookie
+  mee. Voor alle andere routes wordt `Authorization` nog steeds weggegooid, dus een token geeft
+  nooit toegang tot de gewone API (integratietest). De MCP-server weigert een niet-lokale URL
+  zonder https.
+- Het token wordt via ssh op de server aangemaakt en enkel op de Mac bewaard (rechten 600);
+  de verbindingstest geeft het via stdin aan curl, niet als argument. De server-URL staat in
+  `~/.financeos/api-url`, niet in de repository.
+- Back-ups naar een NAS blijven versleuteld (AES-256-GCM); wachtwoordzin en
+  `FINANCEOS_SECRET_KEY` horen in een wachtwoordbeheerder, niet op de NAS.
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

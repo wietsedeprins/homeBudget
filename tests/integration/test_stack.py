@@ -267,6 +267,26 @@ def test_mcp_token_api_and_server() -> None:
     assert token not in result.stderr.decode()
 
 
+def test_mcp_routes_via_frontend_proxy() -> None:
+    """Thuisserver: de MCP-server op de Mac praat via de frontend-proxy (/api/backend/mcp)."""
+    token = STATE["token"]
+
+    def get(path: str, auth: str | None) -> int:
+        headers = {"Authorization": auth} if auth else {}
+        url = f"{FRONTEND}/api/backend{path}"
+        req = urllib.request.Request(url, headers=headers)  # noqa: S310
+        try:
+            with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310
+                return res.status
+        except urllib.error.HTTPError as err:
+            return err.code
+
+    assert get("/mcp/balances", f"Bearer {token}") == 200
+    assert get("/mcp/balances", None) == 401
+    # Het token opent enkel /mcp, niet de gewone (cookie-)routes.
+    assert get("/transactions", f"Bearer {token}") == 401
+
+
 def test_backup_and_restore_test(web: Http) -> None:
     run = web.api("POST", "/system/backup")
     assert run["status"] == "ok", run

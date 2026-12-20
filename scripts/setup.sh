@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Eerste installatie of upgrade van FinanceOS op macOS (Apple Silicon) – idempotent.
+# Eerste installatie of upgrade van FinanceOS – idempotent.
+#   ./scripts/setup.sh                 Mac (Apple Silicon), alles enkel op 127.0.0.1
+#   ./scripts/setup.sh --server <ip>   thuisserver (Linux-VM) achter een HTTPS-reverse proxy:
+#                                      frontend luistert op <ip>:3000, Secure-cookie, productie
+#                                      (zie docs/DEPLOY.md)
 #  - controleert Docker, Node.js 22 en uv;
 #  - maakt .env aan met willekeurige secrets (bestaat .env al: enkel ontbrekende
 #    instellingen toevoegen, nooit bestaande waarden wijzigen);
@@ -10,12 +14,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+SERVER_BIND=""
+if [[ "${1:-}" == "--server" ]]; then
+  SERVER_BIND="${2:-}"
+  if [[ ! "$SERVER_BIND" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$SERVER_BIND" == "0.0.0.0" ]]; then
+    echo "Geef het LAN-adres van deze server, bv. ./scripts/setup.sh --server 192.168.1.20" >&2
+    echo "(niet 0.0.0.0: luister enkel op het netwerk waar de reverse proxy staat)." >&2
+    exit 1
+  fi
+fi
+
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Ontbreekt: $1 – $2" >&2; exit 1; }; }
-need docker "installeer Docker Desktop (https://www.docker.com/products/docker-desktop/)"
-need openssl "standaard aanwezig op macOS"
-docker info >/dev/null 2>&1 || { echo "Docker draait niet: start Docker Desktop." >&2; exit 1; }
-command -v node >/dev/null 2>&1 || echo "Let op: Node.js 22 ontbreekt (nodig voor de MCP-server)."
-command -v uv >/dev/null 2>&1 || echo "Let op: uv ontbreekt (enkel nodig voor tests buiten Docker)."
+need docker "installeer Docker (Mac: Docker Desktop; server: Docker Engine + compose-plugin)"
+need openssl "standaard aanwezig op macOS; op Debian/Ubuntu: apt install openssl"
+docker info >/dev/null 2>&1 || { echo "Docker draait niet (of geen rechten: groep docker)." >&2; exit 1; }
+if [[ -z "$SERVER_BIND" ]]; then
+  command -v node >/dev/null 2>&1 || echo "Let op: Node.js 22 ontbreekt (nodig voor de MCP-server)."
+  command -v uv >/dev/null 2>&1 || echo "Let op: uv ontbreekt (enkel nodig voor tests buiten Docker)."
+fi
 
 # Waarde van een sleutel in .env (leeg als hij ontbreekt).
 get() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
@@ -33,6 +49,20 @@ ensure() {
     fi
     echo "  $key ingesteld"
   fi
+}
+
+# Sleutel altijd op deze waarde zetten (voor de serverinstellingen).
+setval() {
+  local key="$1" value="$2"
+  [[ "$(get "$key")" == "$value" ]] && return 0
+  if grep -qE "^$key=" .env; then
+    local tmp; tmp="$(mktemp)"
+    awk -v k="$key" -v v="$value" -F= '$1==k {print k"="v; next} {print}' .env > "$tmp"
+    cat "$tmp" > .env && rm -f "$tmp"
+  else
+    printf '%s=%s\n' "$key" "$value" >> .env
+  fi
+  echo "  $key=$value"
 }
 
 echo "==> Configuratie (.env)"
@@ -65,6 +95,13 @@ if [[ -z "$(get FINANCEOS_BACKUP_PASSPHRASE)" ]]; then
   echo "  wachtwoordbeheerder: zonder kan niemand de back-ups openen of herstellen."
 fi
 
+if [[ -n "$SERVER_BIND" ]]; then
+  echo "==> Serverinstellingen"
+  setval FINANCEOS_ENV production
+  setval FINANCEOS_COOKIE_SECURE true
+  setval FINANCEOS_FRONTEND_BIND "$SERVER_BIND"
+fi
+
 echo "==> Mappen"
 mkdir -p data/imports data/backups
 
@@ -80,6 +117,19 @@ fi
 echo "==> Stack bouwen en starten (eerste keer enkele minuten)"
 docker compose up -d --build --wait
 docker compose ps
+
+if [[ -n "$SERVER_BIND" ]]; then
+  cat <<MSG
+
+FinanceOS draait op http://$SERVER_BIND:$(get FINANCEOS_FRONTEND_PORT | grep . || echo 3000) (enkel voor de reverse proxy).
+Volgende stappen (docs/DEPLOY.md):
+  - Proxy host in Nginx Proxy Manager met SSL; open FinanceOS enkel via https://.
+  - Firewall: poort 3000 enkel vanaf het adres van Nginx Proxy Manager.
+  - Back-ups naar je NAS: FINANCEOS_BACKUP_PATH in .env.
+  - Claude op je Mac: ./scripts/mcp-setup.sh --remote https://<adres> <gebruiker>@<server>
+MSG
+  exit 0
+fi
 
 cat <<'MSG'
 

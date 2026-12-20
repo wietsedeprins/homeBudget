@@ -223,3 +223,16 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
   (`/mcp/household`). Webinterface: pagina Gezin (`features/household/`), gezinslid kiezen bij
   Rekeningen.
 
+## Thuisserver (Sprint 9)
+
+- Dezelfde Compose-stack draait op een Linux-VM; `docs/DEPLOY.md` beschrijft Proxmox +
+  Nginx Proxy Manager + Tailscale. Enkel de poort van de frontend is instelbaar
+  (`FINANCEOS_FRONTEND_BIND`); NPM termineert TLS en stuurt door naar de frontend, die zoals
+  altijd `/api/backend/*` naar de backend doorgeeft.
+- Variant met NPM op dezelfde Docker-host: `docker-compose.npm-network.yml` hangt de frontend
+  (alias `financeos`) in het netwerk van NPM, geactiveerd via `COMPOSE_FILE` in `.env`.
+- Claude: de MCP-server blijft op de Mac (stdio) en gebruikt
+  `https://<adres>/api/backend` als API-URL (`~/.financeos/api-url`, geschreven door
+  `scripts/mcp-setup.sh --remote`). De frontend-proxy laat het bearer-token enkel door voor
+  `GET mcp/*`.
+- `FINANCEOS_ENV=production` schakelt de OpenAPI-pagina's van de backend uit.
