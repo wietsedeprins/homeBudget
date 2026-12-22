@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useIsAdmin } from "@/components/CurrentUser";
 import { type DeleteResult, fetchImports, type ImportRecord, undoImport } from "@/lib/api";
 import { formatDate } from "@/lib/money";
 
@@ -26,6 +27,8 @@ export function ImportHistory({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const isAdmin = useIsAdmin();
 
   async function onUndo(record: ImportRecord) {
     const question =
@@ -109,6 +112,7 @@ export function ImportHistory({
                 <td className="num">{r.rows_duplicate}</td>
                 <td className="num">{r.status === "failed" ? r.errors.length : 0}</td>
                 <td>
+                  {isAdmin ? (
                   <button
                     type="button"
                     className="small secondary"
@@ -117,6 +121,7 @@ export function ImportHistory({
                   >
                     {r.status === "completed" ? "Ongedaan maken" : "Verwijderen"}
                   </button>
+                  ) : null}
                 </td>
               </tr>
             ))}

@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useCurrentUser, useIsAdmin } from "@/components/CurrentUser";
 import { Empty, ErrorAlert } from "@/components/ui";
 import {
   ACCOUNT_KIND_LABELS,
@@ -128,6 +129,14 @@ function AccountRow({
   );
   const [owner, setOwner] = useState(account.owner_member_id?.toString() ?? "");
   const [password, setPassword] = useState("");
+  const me = useCurrentUser();
+  const isAdmin = useIsAdmin();
+  const myMember = me?.member_id ?? null;
+  // Privé kan enkel voor een eigen (niet-gezamenlijke) rekening; de backend controleert dit ook.
+  const canToggleVisibility =
+    myMember !== null &&
+    account.owner_member_id === myMember &&
+    account.kind !== "joint";
   const parsedThreshold = parseThreshold(threshold);
   const ownerId = kind === "joint" || owner === "" ? null : Number(owner);
   const changed =
@@ -167,6 +176,14 @@ function AccountRow({
             {label}{" "}
             {account.is_hidden ? (
               <span className="badge badge-muted">Verborgen</span>
+            ) : null}{" "}
+            {account.visibility === "private" ? (
+              <span
+                className="badge"
+                title="Enkel jij ziet de details; je gezin ziet enkel totalen."
+              >
+                Privé
+              </span>
             ) : null}
           </h2>
           <span className="muted">{account.iban_masked}</span>
@@ -183,6 +200,28 @@ function AccountRow({
           </dd>
           <dt>Verrichtingen</dt>
           <dd>{account.transaction_count}</dd>
+          <dt>Zichtbaar voor</dt>
+          <dd>
+            {account.visibility === "private"
+              ? "Enkel jij (je gezin ziet enkel totalen)"
+              : "Het hele gezin"}{" "}
+            {canToggleVisibility ? (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() =>
+                  void onSave(account.id, {
+                    visibility:
+                      account.visibility === "private" ? "shared" : "private",
+                  })
+                }
+              >
+                {account.visibility === "private"
+                  ? "Delen met gezin"
+                  : "Privé maken"}
+              </button>
+            ) : null}
+          </dd>
         </dl>
         <div className="form-row">
           <label>
@@ -260,33 +299,35 @@ function AccountRow({
           </p>
         ) : null}
       </form>
-      <details className="danger-zone">
-        <summary>Rekening verwijderen</summary>
-        <form
-          className="form-row"
-          aria-label={`Rekening ${label} verwijderen`}
-          onSubmit={(e) => void onDelete(e)}
-        >
-          <p className="muted">
-            Verwijdert deze rekening en al haar {account.transaction_count}{" "}
-            verrichtingen uit FinanceOS (niet bij de bank). Importeer je het
-            bestand later opnieuw, dan komt alles terug. Bevestig met je
-            wachtwoord.
-          </p>
-          <label>
-            Wachtwoord
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="danger" disabled={!password}>
-            Definitief verwijderen
-          </button>
-        </form>
-      </details>
+      {isAdmin ? (
+        <details className="danger-zone">
+          <summary>Rekening verwijderen</summary>
+          <form
+            className="form-row"
+            aria-label={`Rekening ${label} verwijderen`}
+            onSubmit={(e) => void onDelete(e)}
+          >
+            <p className="muted">
+              Verwijdert deze rekening en al haar {account.transaction_count}{" "}
+              verrichtingen uit FinanceOS (niet bij de bank). Importeer je het
+              bestand later opnieuw, dan komt alles terug. Bevestig met je
+              wachtwoord.
+            </p>
+            <label>
+              Wachtwoord
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="danger" disabled={!password}>
+              Definitief verwijderen
+            </button>
+          </form>
+        </details>
+      ) : null}
     </section>
   );
 }

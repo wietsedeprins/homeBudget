@@ -18,6 +18,7 @@ const account = (over: Partial<Account>): Account => ({
   last_balance: "2519.55",
   last_balance_date: "2026-12-02",
   owner_member_id: null,
+  visibility: "shared",
   ...over,
 });
 

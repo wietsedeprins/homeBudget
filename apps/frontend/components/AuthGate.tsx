@@ -1,7 +1,16 @@
 "use client";
 
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
+import { usePathname } from "next/navigation";
+
+import { CurrentUserContext } from "@/components/CurrentUser";
 import { Sidebar } from "@/components/Sidebar";
 import {
   type AuthStatus,
@@ -35,7 +44,24 @@ const DEFAULT_API: Api = {
 };
 
 /** Toont de app enkel na aanmelden; bij de eerste start wordt een gebruiker aangemaakt. */
-export function AuthGate({ children, api = DEFAULT_API }: { children: ReactNode; api?: Api }) {
+/** Pagina's die zonder aanmelden werken (uitnodiging aanvaarden). */
+const PUBLIC_PATHS = ["/uitnodiging"];
+
+export function AuthGate({
+  children,
+  api = DEFAULT_API,
+}: {
+  children: ReactNode;
+  api?: Api;
+}) {
+  const pathname = usePathname();
+  if (PUBLIC_PATHS.some((p) => pathname?.startsWith(p))) {
+    return <main className="auth-screen">{children}</main>;
+  }
+  return <Gate api={api}>{children}</Gate>;
+}
+
+function Gate({ children, api }: { children: ReactNode; api: Api }) {
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [offline, setOffline] = useState(false);
 
@@ -83,7 +109,9 @@ export function AuthGate({ children, api = DEFAULT_API }: { children: ReactNode;
       <main className="auth-screen">
         <section className="card auth-card">
           <h1>FinanceOS</h1>
-          <p role="alert">De backend is niet bereikbaar. Controleer of Docker draait.</p>
+          <p role="alert">
+            De backend is niet bereikbaar. Controleer of Docker draait.
+          </p>
           <button type="button" onClick={refresh}>
             Opnieuw proberen
           </button>
@@ -108,16 +136,19 @@ export function AuthGate({ children, api = DEFAULT_API }: { children: ReactNode;
     );
   }
   return (
-    <div className="shell">
-      <Sidebar
-        username={status.username}
-        unread={unread}
-        onLogout={() => {
-          api.logout().finally(refresh);
-        }}
-      />
-      <main className="content">{children}</main>
-    </div>
+    <CurrentUserContext.Provider value={status}>
+      <div className="shell">
+        <Sidebar
+          username={status.username}
+          householdName={status.household_name ?? null}
+          unread={unread}
+          onLogout={() => {
+            api.logout().finally(refresh);
+          }}
+        />
+        <main className="content">{children}</main>
+      </div>
+    </CurrentUserContext.Provider>
   );
 }
 

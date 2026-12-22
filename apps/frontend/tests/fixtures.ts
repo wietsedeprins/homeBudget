@@ -48,6 +48,7 @@ export const accounts: Account[] = [
     last_balance: "1250.00",
     last_balance_date: "2026-12-15",
     owner_member_id: null,
+    visibility: "shared",
   },
 ];
 

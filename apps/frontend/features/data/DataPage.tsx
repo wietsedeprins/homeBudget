@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useIsAdmin } from "@/components/CurrentUser";
 import { AccountScopeSelect } from "@/components/AccountScopeSelect";
 import { ErrorAlert } from "@/components/ui";
 import {
@@ -28,6 +29,7 @@ const DEFAULT_API: DataApi = {
 /** Gegevensbeheer: exporteren en alle bankgegevens wissen (Sprint 8). */
 export function DataPage({ api = DEFAULT_API }: { api?: DataApi }) {
   const accounts = useLoad(api.accounts);
+  const isAdmin = useIsAdmin();
   return (
     <div className="stack">
       <p className="muted">
@@ -37,7 +39,11 @@ export function DataPage({ api = DEFAULT_API }: { api?: DataApi }) {
       </p>
       <ErrorAlert message={accounts.error} />
       <ExportCard accounts={accounts.data ?? []} />
-      <WipeCard wipe={api.wipe} onWiped={accounts.reload} />
+      {isAdmin ? (
+        <WipeCard wipe={api.wipe} onWiped={accounts.reload} />
+      ) : (
+        <p className="muted">Alles wissen kan enkel een beheerder van het gezin.</p>
+      )}
     </div>
   );
 }
