@@ -188,6 +188,21 @@ export async function fetchBackendState(
   }
 }
 
+/** Omgeving van de backend (development | test | production); null als onbekend. */
+export async function fetchEnvironment(
+  fetchImpl: FetchImpl = fetch,
+  baseUrl: string = API_URL,
+): Promise<string | null> {
+  try {
+    const res = await fetchImpl(`${baseUrl}/health`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { environment?: unknown };
+    return typeof body.environment === "string" ? body.environment : null;
+  } catch {
+    return null;
+  }
+}
+
 export function fetchImports(fetchImpl: FetchImpl = fetch, baseUrl: string = API_URL) {
   return getJson<ImportRecord[]>("/imports", fetchImpl, baseUrl);
 }

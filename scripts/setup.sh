@@ -3,6 +3,10 @@
 #   ./scripts/setup.sh                 Mac (Apple Silicon), alles enkel op 127.0.0.1
 #   ./scripts/setup.sh --server <ip>   thuisserver (Linux-VM) achter een HTTPS-reverse proxy:
 #                                      frontend luistert op <ip>:3000, Secure-cookie, productie
+#   ./scripts/setup.sh --server <ip> --test
+#                                      testomgeving op dezelfde VM, in een APARTE kloon:
+#                                      project financeos-test, poorten 3001/8001/5433, eigen
+#                                      database en secrets, fictieve demogegevens
 #                                      (zie docs/DEPLOY.md)
 #  - controleert Docker, Node.js 22 en uv;
 #  - maakt .env aan met willekeurige secrets (bestaat .env al: enkel ontbrekende
@@ -15,8 +19,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 SERVER_BIND=""
+TEST_ENV=false
 if [[ "${1:-}" == "--server" ]]; then
   SERVER_BIND="${2:-}"
+  [[ "${3:-}" == "--test" ]] && TEST_ENV=true
   if [[ ! "$SERVER_BIND" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$SERVER_BIND" == "0.0.0.0" ]]; then
     echo "Geef het LAN-adres van deze server, bv. ./scripts/setup.sh --server 192.168.1.20" >&2
     echo "(niet 0.0.0.0: luister enkel op het netwerk waar de reverse proxy staat)." >&2
@@ -71,8 +77,36 @@ if [[ ! -f .env ]]; then
   echo "  .env aangemaakt uit .env.example"
 fi
 chmod 600 .env
+
+if [[ -n "$SERVER_BIND" ]]; then
+  # Een kloon is ofwel productie ofwel test, nooit beide: zo deelt de test nooit een database.
+  CURRENT_ENV="$(get FINANCEOS_ENV)"
+  if [[ "$TEST_ENV" == true && "$CURRENT_ENV" == production ]]; then
+    echo "Deze map is de productieomgeving. Maak voor de test een aparte kloon (docs/DEPLOY.md)." >&2
+    exit 1
+  fi
+  if [[ "$TEST_ENV" == false && "$CURRENT_ENV" == test ]]; then
+    echo "Deze map is de testomgeving; gebruik --test of een aparte kloon voor productie." >&2
+    exit 1
+  fi
+  echo "==> Serverinstellingen"
+  setval FINANCEOS_COOKIE_SECURE true
+  setval FINANCEOS_FRONTEND_BIND "$SERVER_BIND"
+  if [[ "$TEST_ENV" == true ]]; then
+    setval COMPOSE_PROJECT_NAME financeos-test
+    setval FINANCEOS_ENV test
+    setval FINANCEOS_FRONTEND_PORT 3001
+    setval FINANCEOS_BACKEND_PORT 8001
+    setval POSTGRES_HOST_PORT 5433
+  else
+    setval COMPOSE_PROJECT_NAME financeos
+    setval FINANCEOS_ENV production
+  fi
+fi
+PROJECT="$(get COMPOSE_PROJECT_NAME | grep . || echo financeos)"
+
 DB_VOLUME_EXISTS=false
-docker volume inspect financeos_db-data >/dev/null 2>&1 && DB_VOLUME_EXISTS=true
+docker volume inspect "${PROJECT}_db-data" >/dev/null 2>&1 && DB_VOLUME_EXISTS=true
 OLD_DB_PASSWORD="$(get POSTGRES_PASSWORD)"
 ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 # PostgreSQL neemt POSTGRES_PASSWORD enkel over bij de allereerste start. Werd het
@@ -95,13 +129,6 @@ if [[ -z "$(get FINANCEOS_BACKUP_PASSPHRASE)" ]]; then
   echo "  wachtwoordbeheerder: zonder kan niemand de back-ups openen of herstellen."
 fi
 
-if [[ -n "$SERVER_BIND" ]]; then
-  echo "==> Serverinstellingen"
-  setval FINANCEOS_ENV production
-  setval FINANCEOS_COOKIE_SECURE true
-  setval FINANCEOS_FRONTEND_BIND "$SERVER_BIND"
-fi
-
 echo "==> Mappen"
 mkdir -p data/imports data/backups
 
@@ -118,13 +145,19 @@ echo "==> Stack bouwen en starten (eerste keer enkele minuten)"
 docker compose up -d --build --wait
 docker compose ps
 
+if [[ "$TEST_ENV" == true ]]; then
+  echo "==> Fictieve demogegevens (enkel in een lege testdatabase)"
+  docker compose exec -T backend python -m app.cli seed-demo || true
+fi
+
 if [[ -n "$SERVER_BIND" ]]; then
+  PORT="$(get FINANCEOS_FRONTEND_PORT | grep . || echo 3000)"
   cat <<MSG
 
-FinanceOS draait op http://$SERVER_BIND:$(get FINANCEOS_FRONTEND_PORT | grep . || echo 3000) (enkel voor de reverse proxy).
+FinanceOS ($(get FINANCEOS_ENV)) draait op http://$SERVER_BIND:$PORT (enkel voor de reverse proxy).
 Volgende stappen (docs/DEPLOY.md):
   - Proxy host in Nginx Proxy Manager met SSL; open FinanceOS enkel via https://.
-  - Firewall: poort 3000 enkel vanaf het adres van Nginx Proxy Manager.
+  - Firewall: poort $PORT enkel vanaf het adres van Nginx Proxy Manager.
   - Back-ups naar je NAS: FINANCEOS_BACKUP_PATH in .env.
   - Claude op je Mac: ./scripts/mcp-setup.sh --remote https://<adres> <gebruiker>@<server>
 MSG

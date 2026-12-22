@@ -236,3 +236,14 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
   `scripts/mcp-setup.sh --remote`). De frontend-proxy laat het bearer-token enkel door voor
   `GET mcp/*`.
 - `FINANCEOS_ENV=production` schakelt de OpenAPI-pagina's van de backend uit.
+
+## Omgevingen (Sprint 10)
+
+- `FINANCEOS_ENV`: `development` (Mac), `test`, `production`. Productie en test draaien op
+  dezelfde VM als aparte Compose-projecten (`financeos`, `financeos-test`) vanuit aparte
+  kloons; de project-naam komt uit `COMPOSE_PROJECT_NAME` in `.env`.
+- `app/services/demo.py` bouwt een fictieve KBC-export en leest die via de gewone importflow
+  in (`python -m app.cli seed-demo`), zodat test dezelfde code doorloopt als productie.
+- `GET /health` geeft `environment`; `components/EnvironmentBanner.tsx` toont in test een banner.
+- `scripts/update.sh`: back-up → `git pull --ff-only` (of een opgegeven branch/tag) →
+  `docker compose up -d --build --wait` → health. Volgende stappen: `docs/ROADMAP.md`.

@@ -11,7 +11,7 @@ services:
       default:
       proxy:
         aliases:
-          - financeos
+          - ${FINANCEOS_PROXY_ALIAS:-financeos}
 
 networks:
   proxy:
