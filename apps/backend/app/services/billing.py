@@ -152,7 +152,7 @@ def account_limit_error(session: Session, household_id: int, iban_hmacs: set[str
     if total > plan.max_accounts and iban_hmacs - existing:
         return (
             f"Je plan {plan.name} laat maximaal {plan.max_accounts} rekeningen toe; "
-            "kies een groter plan bij Abonnement."
+            "kies een groter plan bij Plan en betaling."
         )
     return None
 
@@ -211,7 +211,7 @@ def start_checkout(session: Session, household_id: int, admin: User, plan_code: 
             plan.price_month,
             plan.currency,
             f"FinanceOS {plan.name} – eerste maand",
-            get_settings().public_base_url + "/abonnement?betaling=klaar",
+            get_settings().public_base_url + "/plan?betaling=klaar",
             _webhook_url(),
             {"household_id": household_id, "plan": plan.code},
         )
@@ -243,7 +243,7 @@ def _notify(household_id: int, key: str, title: str, body: str, severity: str = 
     from app.services.notifications import notify
 
     with household_session(household_id) as s:
-        notify(s, "billing", severity, title, body, link="/abonnement", dedup_key=key)
+        notify(s, "billing", severity, title, body, link="/plan", dedup_key=key)
         s.commit()
 
 
@@ -349,7 +349,7 @@ def handle_webhook(session: Session, payment_id: str, now: datetime | None = Non
             f"billing:failed:{payment_id}",
             "Betaling mislukt",
             "De maandelijkse betaling is niet gelukt. Controleer je betaalgegevens bij "
-            "Abonnement; je gegevens blijven bewaard.",
+            "Plan en betaling; je gegevens blijven bewaard.",
             "warning",
         )
         return
@@ -371,8 +371,8 @@ def check_trial_ending(session: Session, household_id: int, now: datetime | None
         "billing",
         "warning",
         "Je proefperiode loopt af" if state.status == "trialing" else "Je abonnement loopt af",
-        f"Op {end:%d/%m/%Y} wordt je gezin alleen-lezen. Kies een plan bij Abonnement.",
-        link="/abonnement",
+        f"Op {end:%d/%m/%Y} wordt je gezin alleen-lezen. Kies een plan bij Plan en betaling.",
+        link="/plan",
         dedup_key=f"billing:ending:{end:%Y-%m-%d}",
     )
     return 1 if created else 0

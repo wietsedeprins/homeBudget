@@ -21,4 +21,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/rapporten", label: "Rapporten" },
   { href: "/meldingen", label: "Meldingen" },
   { href: "/systeem", label: "Systeem" },
+  { href: "/plan", label: "Plan en betaling" },
+  { href: "/account", label: "Account" },
 ];

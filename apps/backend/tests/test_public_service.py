@@ -447,7 +447,7 @@ def test_expired_household_is_read_only(
     assert anon_client.get("/auth/status").json()["read_only"] is True
     res = anon_client.post("/categories", json={"name": "Hobby", "kind": "expense"})
     assert res.status_code == 402
-    assert "Abonnement" in res.json()["detail"]
+    assert "Plan en betaling" in res.json()["detail"]
     # Lezen, exporteren en het eigen account blijven werken.
     assert anon_client.get("/accounts").status_code == 200
     assert anon_client.get("/data/export/transactions").status_code == 200

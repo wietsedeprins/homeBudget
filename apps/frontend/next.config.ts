@@ -21,7 +21,13 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-  ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy", value: CSP }] : []),
+  ...(process.env.NODE_ENV === "production"
+    ? [
+        { key: "Content-Security-Policy", value: CSP },
+        // Enkel over HTTPS van kracht (browsers negeren het over http, bv. op de Mac).
+        { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+      ]
+    : []),
 ];
 
 const nextConfig: NextConfig = {

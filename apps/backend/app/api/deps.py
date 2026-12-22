@@ -50,7 +50,7 @@ def require_user(
             raise HTTPException(
                 status.HTTP_402_PAYMENT_REQUIRED,
                 "Je abonnement is verlopen: je gegevens blijven leesbaar en exporteerbaar. "
-                "Kies een plan bij Abonnement om verder te werken.",
+                "Kies een plan bij Plan en betaling om verder te werken.",
             )
     return user
 
