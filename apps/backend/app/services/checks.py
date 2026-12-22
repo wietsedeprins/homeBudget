@@ -191,6 +191,14 @@ def check_cashflow(session: Session, today: date) -> int:
     return created
 
 
+def _check_billing(session: Session, now: datetime) -> int:
+    from app.db.tenant import current_household
+    from app.services.billing import check_trial_ending
+
+    household_id = current_household(session)
+    return check_trial_ending(session, household_id, now) if household_id is not None else 0
+
+
 def daily_checks(session: Session, now: datetime | None = None, operator: bool = True) -> str:
     """Controles voor het gezin van de sessie; ``operator``: ook de installatiecontroles
     (back-up, sleutel), enkel voor het gezin van de beheerder."""
@@ -204,6 +212,7 @@ def daily_checks(session: Session, now: datetime | None = None, operator: bool =
         check_secret_key(session) if operator else 0,
         check_savings_opportunities(session),
         check_cashflow(session, today),
+        _check_billing(session, now),
     )
     pruned = prune_history(session, now)
     session.commit()

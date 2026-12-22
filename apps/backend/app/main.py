@@ -14,8 +14,10 @@ from fastapi.responses import JSONResponse
 
 from app import __version__
 from app.api import (
+    account,
     auth,
     banking,
+    billing,
     data_admin,
     finance,
     forecast,
@@ -24,6 +26,7 @@ from app.api import (
     imports,
     mcp,
     opportunities,
+    public,
     system,
     users,
 )
@@ -109,6 +112,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(public.router)
+    app.include_router(billing.webhooks)  # Mollie: zonder aanmelding, verifieert via de API
     protected = [Depends(require_user)]
     app.include_router(imports.router, dependencies=protected)
     app.include_router(banking.router, dependencies=protected)
@@ -118,6 +123,8 @@ def create_app() -> FastAPI:
     app.include_router(data_admin.router, dependencies=protected)
     app.include_router(household.router, dependencies=protected)
     app.include_router(users.router, dependencies=protected)
+    app.include_router(account.router, dependencies=protected)
+    app.include_router(billing.router, dependencies=protected)
     app.include_router(system.notifications_router, dependencies=protected)
     app.include_router(system.reports_router, dependencies=protected)
     app.include_router(system.system_router, dependencies=protected)

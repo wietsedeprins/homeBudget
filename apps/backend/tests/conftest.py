@@ -83,8 +83,10 @@ def database(alembic_config: Config) -> Iterator[None]:
 def anon_client() -> Iterator[TestClient]:
     """Client zonder sessie (voor health- en authenticatietests)."""
     from app.api.auth import throttle
+    from app.core.ratelimit import auth_limiter
 
     throttle.reset()
+    auth_limiter.reset()
     with TestClient(create_app()) as c:
         yield c
 
@@ -141,7 +143,7 @@ def clean_db(database: None) -> Iterator[None]:
                 "TRUNCATE transactions, imports, accounts, bank_connections, audit_logs, "
                 "recurring_transactions, budgets, savings_goals, users, user_sessions, api_tokens, "
                 "notifications, reports, job_runs, insight_dismissals, household_members, "
-                "household_member_ibans, invitations "
+                "household_member_ibans, invitations, subscriptions, billing_events "
                 "RESTART IDENTITY CASCADE"
             )
         )

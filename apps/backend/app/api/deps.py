@@ -10,9 +10,10 @@ context.
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import get_session
 from app.db.tenant import Viewer, set_household
 from app.models import ApiToken, User
@@ -20,6 +21,9 @@ from app.services.auth import user_for_token
 from app.services.tokens import find_active
 
 SESSION_COOKIE = "financeos_session"
+# Ook zonder geldig abonnement toegestaan (alleen-lezen): betalen, eigen account,
+# gegevens exporteren of wissen, meldingen lezen.
+READ_ONLY_ALLOWED = ("/billing", "/account", "/data/", "/notifications")
 
 
 def current_user(
@@ -32,19 +36,37 @@ def current_user(
 
 
 def require_user(
+    request: Request,
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[User | None, Depends(current_user)],
 ) -> User:
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Niet aangemeld.")
     set_household(session, user.household_id, Viewer(user.id, user.member_id))
+    if request.method not in ("GET", "HEAD") and not request.url.path.startswith(READ_ONLY_ALLOWED):
+        from app.services.billing import billing_state
+
+        if billing_state(session, user.household_id).read_only:
+            raise HTTPException(
+                status.HTTP_402_PAYMENT_REQUIRED,
+                "Je abonnement is verlopen: je gegevens blijven leesbaar en exporteerbaar. "
+                "Kies een plan bij Abonnement om verder te werken.",
+            )
     return user
 
 
 def require_admin(user: Annotated[User, Depends(require_user)]) -> User:
-    """Beheer van het gezin (uitnodigen, rollen, gegevens wissen): enkel beheerders."""
+    """Beheer van het gezin (uitnodigen, rollen, gegevens wissen): enkel beheerders.
+
+    In de publieke modus moeten beheerders tweestapsverificatie gebruiken.
+    """
     if not user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Enkel een beheerder van het gezin.")
+    if get_settings().financeos_public and not user.two_factor_enabled:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Stel eerst tweestapsverificatie in bij Account (verplicht voor beheerders).",
+        )
     return user
 
 

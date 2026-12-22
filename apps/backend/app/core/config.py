@@ -42,6 +42,33 @@ class Settings(BaseSettings):
     # Map met pg_dump/pg_restore/psql (leeg = PATH); de versie moet bij de server passen.
     financeos_pg_bin_dir: str = ""
 
+    # --- Sprint 12: publieke dienst --------------------------------------------------------
+    # Publieke modus: registratie open, e-mailverificatie verplicht, tweestapsverificatie
+    # verplicht voor beheerders. Uit (standaard) = eigen installatie zoals vroeger.
+    financeos_public: bool = False
+    # Basisadres voor links in e-mails en voor Mollie (bv. https://financeos.voorbeeld.be).
+    financeos_public_url: str = "http://127.0.0.1:3000"
+    # Vertrouw X-Forwarded-For / CF-Connecting-IP (enkel als de backend enkel via de
+    # frontend-proxy bereikbaar is, zoals in docker compose).
+    financeos_trust_forwarded: bool = False
+    # Uitbater (juridische pagina's en e-mails).
+    financeos_operator_name: str = ""
+    financeos_contact_email: str = ""
+    # E-mail: smtp | console (enkel ontwikkeling) | memory (tests) | none.
+    financeos_mail_backend: str = "none"
+    financeos_smtp_host: str = ""
+    financeos_smtp_port: int = 587
+    financeos_smtp_user: str = ""
+    financeos_smtp_password: SecretStr = SecretStr("")
+    financeos_smtp_starttls: bool = True
+    financeos_mail_from: str = ""
+    # Abonnementen (Mollie). Uit = geen limieten en geen betalingen.
+    financeos_billing: bool = False
+    financeos_mollie_api_key: SecretStr = SecretStr("")
+    financeos_mollie_api_url: str = "https://api.mollie.com/v2"
+    financeos_trial_days: int = 30
+    financeos_grace_days: int = 7
+
     postgres_db: str = "financeos"
     postgres_user: str = "financeos"
     postgres_password: SecretStr = SecretStr("")
@@ -58,6 +85,10 @@ class Settings(BaseSettings):
             port=self.postgres_port,
             database=self.postgres_db,
         )
+
+    @property
+    def public_base_url(self) -> str:
+        return self.financeos_public_url.rstrip("/")
 
     @property
     def cors_origins(self) -> list[str]:

@@ -13,6 +13,8 @@ GRANT_STATEMENTS = (
     f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {APP_ROLE}",
     f"REVOKE INSERT, UPDATE, DELETE ON alembic_version, category_templates, rule_templates "
     f"FROM {APP_ROLE}",
+    # Plannen (Sprint 12) enkel lezen; bestaat de tabel nog niet, dan slaat apply_grants dit over.
+    f"REVOKE INSERT, UPDATE, DELETE ON plans FROM {APP_ROLE}",
     f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE}",
     f"GRANT EXECUTE ON FUNCTION app_current_household() TO {APP_ROLE}",
     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
@@ -36,5 +38,8 @@ def apply_grants(conn: Connection) -> None:
         )
     )
     conn.execute(text(f"GRANT {APP_ROLE} TO CURRENT_USER"))
+    has_plans = conn.scalar(text("SELECT to_regclass('public.plans') IS NOT NULL"))
     for statement in GRANT_STATEMENTS:
+        if " ON plans " in statement and not has_plans:
+            continue
         conn.execute(text(statement))

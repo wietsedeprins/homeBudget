@@ -77,7 +77,11 @@ def set_password(
 
 
 def authenticate(session: Session, username: str, password: str) -> User | None:
-    user = session.scalar(select(User).where(User.username == username))
+    """Aanmelden met gebruikersnaam of (Sprint 12) e-mailadres."""
+    if "@" in username:
+        user = session.scalar(select(User).where(User.email == username.strip().lower()))
+    else:
+        user = session.scalar(select(User).where(User.username == username))
     if user is None:
         burn_time(password)
         return None
