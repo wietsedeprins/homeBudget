@@ -23,7 +23,11 @@ Samenvattingen: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/SECURITY.md`, 
   - Database: PostgreSQL
   - MCP-server: TypeScript
   - Infrastructuur: Docker Compose
-- Doelplatform: **macOS Apple Silicon** (arm64-compatibele images en dependencies).
+- Doelplatform: **macOS Apple Silicon** (arm64-compatibele images en dependencies), plus een
+  Linux-VM (Proxmox) voor productie en test (`docs/DEPLOY.md`).
+- Op vraag van de gebruiker (dec 2026) evolueert FinanceOS naar een **dienst voor meerdere
+  gezinnen met abonnement** (Sprint 11–12, `docs/ROADMAP.md`). Tot Sprint 11 klaar is, blijft
+  elke installatie single-tenant; de Mac-installatie met eigen gegevens blijft ondersteund.
 
 ## Repositorystructuur
 
@@ -94,8 +98,11 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 7 – Cashflowvoorspelling | Verwacht saldo 30/60/90 dagen, drempel per rekening, waarschuwingen, MCP-tool | Versie 1.2 |
 | 8 – Gegevensbeheer & gezin | Import ongedaan maken, rekening verwijderen, alles wissen, export; gezinsleden, analyse per persoon, verdeling gezamenlijke kosten, kosten per categorie, MCP-tool | Versie 1.3 |
 | 9 – Thuisserver | Proxmox-VM achter Nginx Proxy Manager (HTTPS), enkel LAN/Tailscale, Secure-cookie, MCP via HTTPS, back-ups naar NAS, `docs/DEPLOY.md` | Versie 1.4 |
+| 10 – Omgevingen | Productie + test op dezelfde VM (aparte kloon/project/database), fictieve demodata + banner, `update.sh` (test → productie → Mac) | Versie 1.5 |
+| 11 – Meerdere gezinnen (gepland) | Gezinnen als tenant, gebruikers met rollen, uitnodigingen, privé/gedeelde rekeningen, RLS, migratie naar gezin 1 | Isolatietests over alle routes |
+| 12 – Abonnement (gepland) | Plannen, betalingen (Mollie/Stripe), registratie + e-mailverificatie, 2FA, publieke toegang, juridische documenten | Eerste betalende gezinnen |
 
-**Huidige status:** Sprint 9 afgerond – versie 1.4. Nieuwe wensen als losse verbeteringen of een volgende sprint
+**Huidige status:** Sprint 10 afgerond – versie 1.5; Sprint 11–12 gepland (`docs/ROADMAP.md`). Nieuwe wensen als losse verbeteringen of een volgende sprint
 (kandidaten uit het ontwerp, versie 2: extra banken, Open Banking).
 
 ## Commando's
@@ -103,6 +110,9 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 ```bash
 ./scripts/setup.sh                   # .env aanmaken/aanvullen (sterke secrets) + stack starten
 ./scripts/setup.sh --server <LAN-IP> # idem op een thuisserver (zie docs/DEPLOY.md)
+./scripts/setup.sh --server <LAN-IP> --test   # testomgeving (aparte kloon, demodata)
+./scripts/update.sh [ref]            # back-up + code ophalen + herbouwen (test → prod → Mac)
+docker compose exec backend python -m app.cli seed-demo   # fictieve demodata (niet in productie)
 docker compose up -d --build         # db (5432), backend (8000), frontend (3000), alles op 127.0.0.1
 docker compose ps
 ./scripts/test.sh                    # ruff + pytest + tsc + vitest + MCP (vereist draaiende db)
@@ -179,5 +189,9 @@ npm run dev | npm test | npm run typecheck | npm run build
   (`FINANCEOS_FRONTEND_BIND`); db en backend nooit. De proxy geeft `Authorization` enkel door
   voor `GET mcp/*` (`Bearer fos_…`), nergens anders. `FINANCEOS_ENV=production` = geen `/docs`.
   De MCP-server leest de API-URL uit `FINANCEOS_API_URL` of `~/.financeos/api-url`.
+- Omgevingen: `FINANCEOS_ENV` = `development` | `test` | `production` (zichtbaar in `GET /health`).
+  Test = aparte kloon met `COMPOSE_PROJECT_NAME=financeos-test`; demodata enkel via
+  `app/services/demo.py` (geweigerd in productie en in een niet-lege database), altijd als
+  "DEMO … (fictief)" gelabeld; de frontend toont dan `EnvironmentBanner`.
 - Frontend-proxy: padsegmenten zonder punt (`/data/export/transactions`, niet `….csv`); de
   bestandsnaam komt uit `Content-Disposition`.

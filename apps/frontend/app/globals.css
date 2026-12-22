@@ -864,3 +864,12 @@ a.button.primary {
   background: var(--accent);
   color: #fff;
 }
+
+.environment-banner {
+  background: #fff4d6;
+  border-bottom: 2px solid #c98a00;
+  color: #5a3d00;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+}

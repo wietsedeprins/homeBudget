@@ -1,5 +1,8 @@
 # API & MCP-tools
 
+`GET /health` geeft `status`, `service`, `version` en `environment`
+(`development` | `test` | `production`).
+
 De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/docs
 (niet beschikbaar met `FINANCEOS_ENV=production`, zoals op een thuisserver).
 

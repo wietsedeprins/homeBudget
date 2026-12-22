@@ -204,6 +204,18 @@ Zie `docs/DEPLOY.md` voor de installatie op een Proxmox-VM achter Nginx Proxy Ma
 - Back-ups naar een NAS blijven versleuteld (AES-256-GCM); wachtwoordzin en
   `FINANCEOS_SECRET_KEY` horen in een wachtwoordbeheerder, niet op de NAS.
 
+## Maatregelen Sprint 10 (omgevingen)
+
+- Productie en test delen niets: aparte kloon, `.env`, secrets (`FINANCEOS_SECRET_KEY`,
+  back-upwachtwoordzin), Docker-project, database en back-upmap. `setup.sh` weigert een map
+  die al de andere omgeving is.
+- In test komen enkel fictieve gegevens (`seed-demo`, voorbeeld-IBAN's, label "DEMO … (fictief)");
+  de demo-import wordt geweigerd in productie en in een database met verrichtingen. Elke pagina
+  toont in test een banner, zodat demodata nooit voor echte KBC-gegevens doorgaat.
+- `GET /health` vermeldt de omgeving (geen gevoelige gegevens).
+- `update.sh` maakt vóór elke update in productie en op de Mac een versleutelde back-up en
+  stopt als dat mislukt; productie volgt enkel `main` of een tag.
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

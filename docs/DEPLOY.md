@@ -1,5 +1,17 @@
 # FinanceOS op een thuisserver (Proxmox-VM + Nginx Proxy Manager)
 
+**Drie omgevingen, één codebase:**
+
+| Omgeving | Waar | Map | Adres | Gegevens |
+|---|---|---|---|---|
+| Mac (bestaand) | je Mac | je huidige kloon | `http://127.0.0.1:3000` | je eigen KBC-gegevens, blijft zoals hij is |
+| Productie | Proxmox-VM | `~/financeos` | `https://financeos.<jouwdomein>` → poort 3000 | echte gegevens |
+| Test | dezelfde VM | `~/financeos-test` | `https://financeos-test.<jouwdomein>` → poort 3001 | enkel fictieve demogegevens |
+
+Elke omgeving heeft een eigen `.env`, eigen secrets, een eigen database (Docker-project
+`financeos` of `financeos-test`) en eigen back-ups; ze delen nooit gegevens. Bijwerken gaat
+overal met `./scripts/update.sh` (stap 11): eerst in test, daarna productie en je Mac.
+
 Deze handleiding zet FinanceOS op een **Docker-VM in Proxmox**, bereikbaar **enkel op het
 thuisnetwerk of via Tailscale**, achter een bestaande **Nginx Proxy Manager** (NPM) die HTTPS
 verzorgt. Claude op je Mac praat via HTTPS met de MCP-leesroutes.
@@ -37,13 +49,13 @@ Hieronder heet het adres van NPM `192.168.1.10`.
 
 ```bash
 cd ~
-git clone https://github.com/wietsedeprins/homeBudget.git
-cd homeBudget
+git clone https://github.com/wietsedeprins/homeBudget.git financeos
+cd financeos
 ```
 
 (Is de repository privé, gebruik dan een *deploy key* (enkel lezen) of `gh auth login` op de VM.)
 
-**Verhuis je van de Mac?** Kopieer dan *eerst* `FINANCEOS_SECRET_KEY` en
+**Wil je je gegevens van de Mac ook op de server?** (optioneel; je Mac blijft gewoon werken) Kopieer dan *eerst* `FINANCEOS_SECRET_KEY` en
 `FINANCEOS_BACKUP_PASSPHRASE` uit de `.env` van je Mac naar een nieuwe `.env` op de server
 (`cp .env.example .env`, waarden invullen, `chmod 600 .env`). Met een andere sleutel worden je
 rekeningen niet meer herkend en kan de back-up niet worden teruggezet. Zie stap 7.
@@ -75,7 +87,7 @@ ENV
 ./scripts/setup.sh
 ```
 
-In NPM gebruik je dan als doel `financeos`, poort `3000`.
+In NPM gebruik je dan als doel `financeos`, poort `3000` (test: `financeos-test`, zie 2b).
 
 Controle op de VM:
 
@@ -84,12 +96,39 @@ docker compose ps                         # alle drie "healthy"
 curl -fsS http://127.0.0.1:8000/health/ready
 ```
 
+## 2b. Testomgeving op dezelfde VM
+
+Een **aparte kloon** in `~/financeos-test`, met een eigen `.env`. Gebruik er nooit de
+`.env` of sleutels van productie.
+
+```bash
+cd ~
+git clone https://github.com/wietsedeprins/homeBudget.git financeos-test
+cd financeos-test
+./scripts/setup.sh --server 192.168.1.20 --test
+```
+
+Dit zet `COMPOSE_PROJECT_NAME=financeos-test`, `FINANCEOS_ENV=test`, poorten 3001 (frontend),
+8001 (backend, enkel 127.0.0.1) en 5433 (database, enkel 127.0.0.1), maakt nieuwe secrets aan
+en leest **fictieve demogegevens** in ("DEMO zichtrekening (fictief)", 12 maanden). Elke
+pagina toont een gele banner "Testomgeving – fictieve demogegevens". Echte KBC-exports horen
+hier niet. Nog eens demodata nodig? Wis alles op de pagina Gegevens en voer
+`docker compose exec backend python -m app.cli seed-demo` uit (geweigerd in productie of in
+een database die al verrichtingen bevat).
+
+Bij variant B (NPM op dezelfde VM) voeg je in `.env` van de test ook
+`COMPOSE_FILE=docker-compose.yml:docker-compose.npm-network.yml`,
+`FINANCEOS_PROXY_NETWORK=npm_default` en `FINANCEOS_PROXY_ALIAS=financeos-test` toe; het
+script weigert een map die al productie is (en omgekeerd).
+
+Een branch uitproberen vóór productie: `./scripts/update.sh <branch>` in `~/financeos-test`.
+
 ## 3. Een naam en een certificaat
 
 Kies een naam die enkel thuis bestaat, bv. `financeos.<jouwdomein>` (vermijd `.local`).
 
-- **DNS thuis:** maak in je router, Pi-hole of AdGuard een record
-  `financeos.<jouwdomein> → 192.168.1.10` (het adres van NPM).
+- **DNS thuis:** maak in je router, Pi-hole of AdGuard records
+  `financeos.<jouwdomein>` en `financeos-test.<jouwdomein>` → `192.168.1.10` (het adres van NPM).
 - **Certificaat (aanbevolen):** heb je een eigen domein, vraag dan in NPM een Let's Encrypt-
   certificaat aan met een **DNS-challenge** (bv. Cloudflare-API-token). Zo heb je een geldig
   certificaat zonder iets naar internet open te zetten, en vertrouwen browser én de
@@ -114,11 +153,15 @@ Kies een naam die enkel thuis bestaat, bv. `financeos.<jouwdomein>` (vermijd `.l
 
 Tab **SSL**: het certificaat uit stap 3, **Force SSL** aan, **HTTP/2** aan, **HSTS** aan.
 
+Maak een tweede proxy host voor de test: `financeos-test.<jouwdomein>` → `192.168.1.20`,
+poort `3001` (variant B: `financeos-test`, poort `3000`), met dezelfde instellingen. Een
+wildcardcertificaat `*.<jouwdomein>` via de DNS-challenge dekt beide.
+
 Open daarna `https://financeos.<jouwdomein>` en meld je aan (of maak het eerste account aan).
 Gebruik **altijd** het https-adres: met `FINANCEOS_COOKIE_SECURE=true` werkt aanmelden over
 `http://192.168.1.20:3000` bewust niet.
 
-## 5. Firewall: poort 3000 enkel voor NPM
+## 5. Firewall: poorten 3000/3001 enkel voor NPM
 
 Docker zet gepubliceerde poorten rechtstreeks in iptables en **omzeilt ufw**. Filter daarom in
 **Proxmox** (VM → Firewall), dat vóór de VM werkt:
@@ -126,7 +169,7 @@ Docker zet gepubliceerde poorten rechtstreeks in iptables en **omzeilt ufw**. Fi
 1. *Firewall → Options*: Firewall **Yes**, Input Policy **DROP**; zet bij de netwerkkaart van
    de VM ook `firewall=1` aan (Hardware → Network Device).
 2. Regels (*Firewall → Add*), van boven naar onder:
-   - IN, ACCEPT, Source `192.168.1.10`, Protocol tcp, Dest. port `3000` (NPM → frontend);
+   - IN, ACCEPT, Source `192.168.1.10`, Protocol tcp, Dest. port `3000,3001` (NPM → frontends);
    - IN, ACCEPT, Source `192.168.1.0/24`, Protocol tcp, Dest. port `22` (ssh vanaf het LAN);
    - IN, ACCEPT, Protocol icmp (optioneel).
 3. Zet de firewall ook aan op datacenter- en node-niveau (*Datacenter → Firewall → Options*),
@@ -152,14 +195,14 @@ Je hoeft Tailscale niet op de FinanceOS-VM te zetten. Twee eenvoudige opties:
 Laat de Access List in NPM `100.64.0.0/10` toe als NPM het verkeer van de subnet router als
 Tailscale-adres ziet (bij een subnet router met SNAT zie je meestal het LAN-adres van die router).
 
-## 7. Gegevens van de Mac overzetten
+## 7. (Optioneel) gegevens van de Mac overzetten
 
 Op de **Mac** (de stack draait nog):
 
 ```bash
 docker compose exec backend python -m app.cli backup
 ls -t data/backups | head -1                 # de nieuwste .fosbak
-scp data/backups/<bestand>.fosbak <gebruiker>@192.168.1.20:homeBudget/data/backups/
+scp data/backups/<bestand>.fosbak <gebruiker>@192.168.1.20:financeos/data/backups/
 ```
 
 (Staan de back-ups van de server elders, kopieer dan naar die map: `FINANCEOS_BACKUP_PATH`.)
@@ -172,8 +215,9 @@ docker compose restart backend
 ```
 
 Typ `HERSTEL` als erom gevraagd wordt. Je account, rekeningen, regels en importgeschiedenis
-komen mee. Werkt alles, stop dan de stack op de Mac (`docker compose down`, het volume pas
-verwijderen als je zeker bent). Zie ook `docs/BACKUP.md`.
+komen mee. Je Mac kun je daarna gewoon blijven gebruiken (of stoppen met `docker compose down`;
+het volume pas verwijderen als je zeker bent). Let op: beide zijn dan aparte kopieën; nieuwe
+imports komen enkel in de omgeving waar je ze inleest. Zie ook `docs/BACKUP.md`.
 
 ## 8. Claude op je Mac
 
@@ -189,7 +233,7 @@ rechten 600); de URL komt in `~/.financeos/api-url`.
 
 Kwam je database van de Mac, dan bestaat het token `claude` al; trek het eerst in op de
 server (`docker compose exec backend python -m app.cli revoke-token claude`) of geef een
-andere naam als laatste argument. Staat de repository op de server niet in `~/homeBudget`,
+andere naam als laatste argument. Staat productie op de server niet in `~/financeos`,
 zet dan `FINANCEOS_REMOTE_DIR`.
 
 Daarna werkt `.mcp.json` (Claude Code) zonder aanpassing. Voor Claude Desktop: zie
@@ -226,23 +270,33 @@ Zet in `.env` `FINANCEOS_BACKUP_PATH=/mnt/nas/financeos/backups` en herstart:
 hersteltest slagen. De bestanden zijn al versleuteld (AES-256-GCM); bewaar de wachtwoordzin
 en `FINANCEOS_SECRET_KEY` in je wachtwoordbeheerder, niet op de NAS.
 
-## 11. Bijwerken
+## 11. Bijwerken (test → productie → Mac)
+
+Nieuwe versies volgen altijd dezelfde volgorde. `./scripts/update.sh` weigert bij lokale
+wijzigingen, maakt eerst een versleutelde back-up (niet in test), haalt de code op, bouwt en
+start opnieuw (migraties lopen automatisch) en controleert de health.
 
 ```bash
-cd ~/homeBudget
-docker compose exec backend python -m app.cli backup   # voor de zekerheid
-git pull
-docker compose up -d --build --wait
+# 1. test (op de VM): een nieuwe branch of gewoon main
+cd ~/financeos-test && ./scripts/update.sh            # of: ./scripts/update.sh <branch>
+# → controleer https://financeos-test.<jouwdomein>
+
+# 2. productie (op de VM), enkel main of een tag
+cd ~/financeos && ./scripts/update.sh
+
+# 3. je Mac (je eigen gegevens)
+cd <kloon op je Mac> && ./scripts/update.sh
 ```
 
-Migraties lopen automatisch bij het starten van de backend. `docker image prune` ruimt oude
-images op.
+Productie weigert een werkbranch: probeer die eerst in test. Gaat er iets mis, dan staat de
+back-up van net vóór de update in de back-upmap (`docs/BACKUP.md`, "Herstellen").
 
 ## Controlelijst
 
 - [ ] Geen port forwarding op de router; enkel LAN + Tailscale.
 - [ ] `FINANCEOS_ENV=production`, `FINANCEOS_COOKIE_SECURE=true` in `.env` (rechten 600).
-- [ ] Poort 3000 enkel bereikbaar vanaf NPM (Proxmox-firewall of variant B).
+- [ ] Poorten 3000/3001 enkel bereikbaar vanaf NPM (Proxmox-firewall of variant B).
+- [ ] Test in een aparte kloon (`~/financeos-test`) met enkel demogegevens en de gele banner.
 - [ ] NPM: geldig certificaat, Force SSL, HSTS, Access List.
 - [ ] Back-ups op de NAS; hersteltest groen op **Systeem**.
 - [ ] `FINANCEOS_SECRET_KEY` en `FINANCEOS_BACKUP_PASSPHRASE` in je wachtwoordbeheerder.

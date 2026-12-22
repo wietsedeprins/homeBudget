@@ -9,7 +9,7 @@
 # Thuisserver (zie docs/DEPLOY.md): het token wordt via ssh op de server aangemaakt en Claude
 # praat over HTTPS met https://<adres>/api/backend (enkel de /mcp-leesroutes):
 #   ./scripts/mcp-setup.sh --remote https://financeos.thuis gebruiker@server [tokennaam]
-#   (map van de repository op de server: FINANCEOS_REMOTE_DIR, standaard ~/homeBudget)
+#   (map van de repository op de server: FINANCEOS_REMOTE_DIR, standaard ~/financeos)
 # Een bestaand token met dezelfde naam eerst intrekken:
 #   docker compose exec backend python -m app.cli revoke-token <naam>
 set -euo pipefail
@@ -44,7 +44,7 @@ echo "==> MCP-server bouwen"
 
 echo "==> API-token '$NAME' aanmaken"
 if [[ -n "$REMOTE_URL" ]]; then
-  REMOTE_DIR="${FINANCEOS_REMOTE_DIR:-homeBudget}"
+  REMOTE_DIR="${FINANCEOS_REMOTE_DIR:-financeos}"
   if [[ ! "$REMOTE_DIR" =~ ^[A-Za-z0-9._/~-]+$ ]]; then
     echo "FINANCEOS_REMOTE_DIR bevat ongeldige tekens." >&2
     exit 1

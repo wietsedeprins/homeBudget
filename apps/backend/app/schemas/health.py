@@ -7,6 +7,8 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
     version: str
+    # development | test | production; de frontend toont een banner in een testomgeving.
+    environment: str
 
 
 class ReadinessResponse(BaseModel):

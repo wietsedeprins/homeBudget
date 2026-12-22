@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import __version__
+from app.core.config import get_settings
 from app.db.session import get_session
 from app.schemas.health import HealthResponse, ReadinessResponse
 
@@ -18,7 +19,12 @@ router = APIRouter(prefix="/health", tags=["health"])
 
 @router.get("", response_model=HealthResponse)
 def liveness() -> HealthResponse:
-    return HealthResponse(status="ok", service="financeos-backend", version=__version__)
+    return HealthResponse(
+        status="ok",
+        service="financeos-backend",
+        version=__version__,
+        environment=get_settings().financeos_env,
+    )
 
 
 @router.get(

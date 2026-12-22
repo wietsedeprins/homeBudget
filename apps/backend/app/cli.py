@@ -7,6 +7,7 @@ Voorbeelden (in Docker):
     docker compose exec backend python -m app.cli create-token claude
     docker compose exec backend python -m app.cli backup
     docker compose exec -it backend python -m app.cli restore /data/backups/<bestand>.fosbak
+    docker compose exec backend python -m app.cli seed-demo   # enkel testomgeving
 """
 
 import argparse
@@ -19,6 +20,7 @@ from app.db.session import _session_factory
 from app.imports import ADAPTERS, get_adapter
 from app.services import backup
 from app.services.auth import PasswordTooWeakError, set_password
+from app.services.demo import DemoNotAllowedError, seed_demo
 from app.services.import_scan import scan_imports
 from app.services.importer import import_file
 from app.services.jobs import run_job
@@ -177,7 +179,18 @@ def main(argv: list[str] | None = None) -> int:
     rs.add_argument("file", type=Path)
     rs.add_argument("--yes", action="store_true", help="niet om bevestiging vragen")
     rs.add_argument("--ignore-key-mismatch", action="store_true")
+    sub.add_parser("seed-demo", help="fictieve demogegevens inlezen (enkel testomgeving)")
     args = parser.parse_args(argv)
+
+    if args.command == "seed-demo":
+        with _session_factory()() as session:
+            try:
+                count = seed_demo(session)
+            except DemoNotAllowedError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+        print(f"{count} fictieve verrichtingen ingelezen (DEMO zichtrekening).")
+        return 0
 
     if args.command in ("scan-imports", "backup", "restore-test", "maintenance", "report"):
         return _automation(args)
