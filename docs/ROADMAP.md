@@ -2,7 +2,8 @@
 
 Op vraag van de gebruiker (december 2026) evolueert FinanceOS van een lokaal, persoonlijk
 platform naar een **dienst voor meerdere gezinnen met een betaald abonnement**. Dat gebeurt
-in drie sprints. Tot Sprint 11 klaar is, blijft elke installatie single-tenant. De bestaande
+in drie sprints. Sprint 11 (meerdere gezinnen) is klaar; registratie en betalingen volgen in
+Sprint 12. De bestaande
 Mac-installatie blijft werken en wordt telkens mee bijgewerkt (`./scripts/update.sh`).
 
 Wat blijft:
@@ -21,7 +22,18 @@ Wat blijft:
   Productie volgt enkel `main` of een tag.
 - Volgorde bij een update: eerst test, dan productie, dan de Mac.
 
-## Sprint 11 – Meerdere gezinnen en gebruikers (gepland)
+## Sprint 11 – Meerdere gezinnen en gebruikers (klaar)
+
+Uitgevoerd zoals hieronder gepland. Verschillen met het plan:
+- De scheiding tussen gezinnen zit in PostgreSQL Row Level Security (rol `financeos_app`,
+  `FORCE`). Het privéfilter binnen een gezin zit in SQLAlchemy (`app/db/tenant.py`). Er is geen
+  aparte `TenantScope`.
+- Een rekening is van een gezinslid; een gebruiker wordt aan een gezinslid gekoppeld. Privé
+  zetten kan enkel die gebruiker.
+- Gezinnen maak je voorlopig via de CLI (`create-household`). Registratie volgt in Sprint 12.
+- De importmap en back-ups horen bij het gezin van de beheerder van de installatie.
+
+Oorspronkelijk plan:
 
 **Model**
 - `households` is de tenant.

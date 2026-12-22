@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.engine import process_all
 from app.analytics.scope import AccountScope
+from app.db.tenant import household_wide
 from app.models import (
     Account,
     AuditLog,
@@ -68,6 +69,7 @@ def _delete_empty_imports(session: Session, import_ids: set[int]) -> int:
     return len(empty)
 
 
+@household_wide
 def undo_import(session: Session, import_id: int) -> DeleteResult | None:
     """Verrichtingen van één import verwijderen, en rekeningen die daardoor leeg zijn."""
     record = session.get(Import, import_id)
@@ -126,6 +128,7 @@ def delete_account(session: Session, account_id: int) -> DeleteResult | None:
     return result
 
 
+@household_wide
 def wipe_bank_data(session: Session) -> DeleteResult:
     """Alle bankgegevens wissen. Login, categorieën, regels, budgetten en spaardoelen blijven."""
     transactions = session.scalar(select(func.count()).select_from(Transaction)) or 0

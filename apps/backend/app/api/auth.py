@@ -15,15 +15,22 @@ from sqlalchemy.orm import Session
 from app.api.deps import SESSION_COOKIE, current_user
 from app.core.config import get_settings
 from app.db.session import get_session
-from app.models import User
-from app.schemas.auth import AuthStatus, Credentials
+from app.models import Household, User
+from app.schemas.auth import AcceptInvitation, AuthStatus, Credentials, InvitationInfo
 from app.services.auth import (
     PasswordTooWeakError,
+    UsernameTakenError,
     authenticate,
     create_session,
     revoke_session,
     set_password,
     user_count,
+)
+from app.services.households import (
+    HouseholdError,
+    accept_invitation,
+    first_household,
+    invitation_household,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,16 +84,27 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
+def _status(session: Session, user: User) -> AuthStatus:
+    household = session.get(Household, user.household_id)
+    return AuthStatus(
+        setup_required=False,
+        authenticated=True,
+        username=user.username,
+        user_id=user.id,
+        household_name=household.name if household else None,
+        role=user.role,  # type: ignore[arg-type]
+        member_id=user.member_id,
+    )
+
+
 @router.get("/status", response_model=AuthStatus)
 def auth_status(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[User | None, Depends(current_user)],
 ) -> AuthStatus:
-    return AuthStatus(
-        setup_required=user_count(session) == 0,
-        authenticated=user is not None,
-        username=user.username if user else None,
-    )
+    if user is not None:
+        return _status(session, user)
+    return AuthStatus(setup_required=user_count(session) == 0, authenticated=False)
 
 
 @router.post("/setup", response_model=AuthStatus, status_code=status.HTTP_201_CREATED)
@@ -99,14 +117,17 @@ def setup(
     if user_count(session) > 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "Er bestaat al een gebruiker.")
     try:
-        user, _ = set_password(session, body.username, body.password)
+        household = first_household(session)
+        user, _ = set_password(
+            session, body.username, body.password, household_id=household.id, role="admin"
+        )
     except PasswordTooWeakError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     token = create_session(session, user)
     session.commit()
     _set_cookie(response, token)
     logger.info("Eerste gebruiker aangemaakt (id=%s)", user.id)
-    return AuthStatus(setup_required=False, authenticated=True, username=user.username)
+    return _status(session, user)
 
 
 @router.post("/login", response_model=AuthStatus)
@@ -128,7 +149,38 @@ def login(
     token = create_session(session, user)
     session.commit()
     _set_cookie(response, token)
-    return AuthStatus(setup_required=False, authenticated=True, username=user.username)
+    return _status(session, user)
+
+
+@router.get("/invitation", response_model=InvitationInfo)
+def invitation_info(
+    token: str, session: Annotated[Session, Depends(get_session)]
+) -> InvitationInfo:
+    """Naam van het gezin en de rol van een uitnodiging (geen andere gegevens)."""
+    try:
+        household, role = invitation_household(session, token)
+    except HouseholdError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    return InvitationInfo(household_name=household.name, role=role)  # type: ignore[arg-type]
+
+
+@router.post("/accept-invitation", response_model=AuthStatus, status_code=status.HTTP_201_CREATED)
+def accept(
+    body: AcceptInvitation, response: Response, session: Annotated[Session, Depends(get_session)]
+) -> AuthStatus:
+    """Account aanmaken via een uitnodiging en meteen aanmelden."""
+    try:
+        user, token = accept_invitation(session, body.token, body.username, body.password)
+    except HouseholdError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except UsernameTakenError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except PasswordTooWeakError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    session.commit()
+    _set_cookie(response, token)
+    logger.info("Gebruiker via uitnodiging aangemaakt (id=%s)", user.id)
+    return _status(session, user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

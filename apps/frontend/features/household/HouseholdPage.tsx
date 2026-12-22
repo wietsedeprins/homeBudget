@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
+import { useIsAdmin } from "@/components/CurrentUser";
 import { DataNotice } from "@/components/DataNotice";
 import { Empty, ErrorAlert, MonthPicker } from "@/components/ui";
 import {
@@ -58,6 +59,7 @@ const DEFAULT_API: HouseholdApi = {
 const PERIODS = [3, 6, 12, 24];
 
 export function HouseholdPage({ api = DEFAULT_API }: { api?: HouseholdApi }) {
+  const isAdmin = useIsAdmin();
   const [month, setMonth] = useState("");
   const [months, setMonths] = useState(12);
   const [version, setVersion] = useState(0);
@@ -97,7 +99,7 @@ export function HouseholdPage({ api = DEFAULT_API }: { api?: HouseholdApi }) {
       <ErrorAlert
         message={error ?? household.error ?? overview.error ?? split.error ?? categories.error}
       />
-      {household.data ? (
+      {household.data && isAdmin ? (
         <MembersCard household={household.data} api={api} change={change} />
       ) : null}
 

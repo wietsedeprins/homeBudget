@@ -167,6 +167,55 @@ Gegevensbeheer (import ongedaan maken, rekening verwijderen, alles wissen) gebru
 bestaande tabellen; er wordt niets "zacht" verwijderd. Wat gewist is, kan enkel terug via
 een nieuwe import of een back-up.
 
+## Meerdere gezinnen (Sprint 11, migratie 0010)
+
+### households
+`id`, `name`, `created_at`. De migratie maakt gezin 1 "Mijn gezin" aan; alle bestaande
+gegevens gaan daarheen.
+
+### household_id op alle gegevens
+`bank_connections`, `accounts`, `imports`, `transactions`, `categories`,
+`categorization_rules`, `recurring_transactions`, `budgets`, `savings_goals`, `notifications`,
+`reports`, `job_runs`, `insight_dismissals`, `household_members`, `household_member_ibans`,
+`household_settings` en `audit_logs` krijgen `household_id` (FK `households`, `ON DELETE
+CASCADE`, NOT NULL behalve bij `audit_logs`).
+- De standaardwaarde is `app_current_household()`, het gezin van de sessie
+  (`app.household_id`). De code hoeft `household_id` dus nooit zelf in te vullen.
+- Unieke sleutels gelden per gezin, bv. `uq_accounts_household_iban_hmac`,
+  `uq_categories_household_name`, `uq_notifications_household_dedup_key` en
+  `uq_reports_household_kind_period_start`. Twee gezinnen kunnen dus hetzelfde rekeningnummer
+  importeren.
+- `household_settings`: één rij per gezin (`uq_household_settings_household_id`).
+
+### Row Level Security
+- Rol `financeos_app` (NOLOGIN), met DML-rechten maar geen eigenaar van de tabellen. De app
+  doet bij elke verbinding `SET ROLE financeos_app`.
+- Op elke tabel hierboven: `ENABLE` + `FORCE ROW LEVEL SECURITY`, met de policy
+  `tenant_isolation`: `household_id = app_current_household()` voor lezen en schrijven.
+- Zonder gezin in de sessie ziet de app niets (fail closed).
+- Migraties, back-ups en `pg_dump` werken als eigenaar (superuser) en vallen buiten RLS.
+- Na een herstel zet `app/db/rls.py` de rechten opnieuw, omdat de dump `--no-privileges` is.
+
+### users, api_tokens, invitations (zonder RLS)
+- `users`: `household_id`, `role` (`admin` | `member`, check), `member_id` (uniek, FK
+  `household_members`, `SET NULL`). Bestaande gebruikers worden `admin`.
+- `api_tokens`: `household_id`, `user_id` (FK `users`, `CASCADE`). Claude ziet wat die gebruiker
+  ziet. Bestaande tokens gaan naar de eerste gebruiker.
+- `invitations`: `household_id`, `token_hash` (uniek, SHA-256), `role`, `created_by`,
+  `expires_at` (7 dagen), `accepted_at`.
+
+Deze tabellen worden gelezen vóór het gezin bekend is (aanmelden). Daarom filtert de code er
+zelf op `household_id`.
+
+### accounts.visibility
+`shared` (standaard) of `private` (check `ck_accounts_visibility_valid`). Een privé-rekening is
+enkel in detail zichtbaar voor de gebruiker die aan het gezinslid-eigenaar
+(`owner_member_id`) gekoppeld is. Dat filter zit in SQLAlchemy (`app/db/tenant.py`).
+
+### category_templates, rule_templates
+Kopie van de standaardcategorieën en -regels van gezin 1, zonder RLS en enkel leesbaar voor de
+app. Een nieuw gezin krijgt ze via `create_household()`.
+
 ## Regels
 
 - Geldbedragen: `NUMERIC(14,2)` / `Money`, nooit floating-point.

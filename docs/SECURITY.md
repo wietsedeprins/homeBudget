@@ -216,6 +216,54 @@ Zie `docs/DEPLOY.md` voor de installatie op een Proxmox-VM achter Nginx Proxy Ma
 - `update.sh` maakt vóór elke update in productie en op de Mac een versleutelde back-up en
   stopt als dat mislukt; productie volgt enkel `main` of een tag.
 
+## Maatregelen Sprint 11 (meerdere gezinnen)
+
+**Scheiding tussen gezinnen gebeurt in de database**
+- PostgreSQL Row Level Security met de rol `financeos_app`, die geen eigenaar is (`FORCE`).
+- Het gezin komt uit de aangemelde sessie of het API-token, nooit uit een verzoekparameter.
+- Het wordt per transactie gezet met `set_config('app.household_id', …, true)`.
+- Zonder gezin geeft elke query 0 rijen.
+- Een insert met het `household_id` van een ander gezin faalt (`WITH CHECK`).
+
+**Privé-rekeningen**
+- Een filter op ORM-niveau (`with_loader_criteria`) verbergt privé-rekeningen van anderen, met
+  hun verrichtingen en terugkerende betalingen, in alle routes. Dat geldt ook voor totalen,
+  exports en `/mcp`.
+- Enkel het gezinsoverzicht (`/household/*`) en de import tellen ze mee, en dan enkel als
+  totaal per gezinslid (`all_accounts()`).
+- Privé zetten kan enkel de gebruiker van het gezinslid-eigenaar. Gezamenlijke rekeningen zijn
+  altijd gedeeld.
+
+**Rollen**
+- `admin` (beheerder) mag:
+  - alles wissen, een rekening verwijderen of een import ongedaan maken;
+  - gezinsleden en verdeelinstellingen beheren;
+  - uitnodigen, rollen wijzigen en gebruikers verwijderen.
+- Een gezin houdt altijd minstens één beheerder.
+- `member` (lid) mag lezen, importeren, categoriseren en budgetten beheren.
+
+**Uitnodigingen**
+- Een uitnodiging is een eenmalige link van 7 dagen. Enkel de SHA-256-hash wordt bewaard en het
+  token wordt maar één keer getoond.
+- Vóór het aanvaarden toont de pagina enkel de naam van het gezin en de rol.
+- Het auditlog bevat geen tokens of namen.
+
+**Scheduler en API-tokens**
+- Controles en rapporten draaien per gezin, elk in een eigen sessie.
+- Importmap, back-ups en de installatiemeldingen (back-up, sleutel) horen enkel bij het gezin
+  van de beheerder (`FINANCEOS_OPERATOR_HOUSEHOLD`, standaard 1).
+- API-tokens horen bij een gebruiker (`create-token --user`). Claude ziet nooit meer dan die
+  gebruiker.
+
+**Bewaking**
+- `tests/test_tenancy.py` loopt over alle GET-routes en alle `/mcp`-routes en controleert dat
+  gezin 2 niets van gezin 1 ziet.
+- Het test ook RLS rechtstreeks in de database en de privé-rekeningen, rollen en uitnodigingen.
+
+**Nog niet voor publieke toegang (Sprint 12)**
+- Er is nog geen e-mailverificatie, 2FA of registratie.
+- Gezinnen maak je enkel via de CLI (`create-household`).
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

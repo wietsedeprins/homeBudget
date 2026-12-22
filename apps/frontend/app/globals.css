@@ -873,3 +873,11 @@ a.button.primary {
   text-align: center;
   font-size: 0.9rem;
 }
+
+/* Sprint 11: uitnodigingslink */
+.invite-link {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: 0.5rem;
+}

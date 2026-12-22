@@ -1,7 +1,9 @@
 """Gegevensbeheer: enkel de lokale database, nooit iets bij de bank.
 
 Wissen van een rekening of van alle gegevens vraagt het wachtwoord opnieuw; een import
-ongedaan maken niet (die kan je opnieuw importeren).
+ongedaan maken niet (die kan je opnieuw importeren). Deze acties zijn voor beheerders van het
+gezin; "alles wissen" en een import ongedaan maken gelden voor het hele gezin, ook voor
+privé-rekeningen. Een export bevat enkel wat de gebruiker mag zien.
 """
 
 from datetime import date
@@ -10,17 +12,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_user
+from app.api.deps import AdminUser
 from app.api.scope import OptionalScopeDep
 from app.core.passwords import verify_password
 from app.db.session import get_session
+from app.db.tenant import all_accounts
 from app.models import AuditLog, User
 from app.schemas.data_admin import DeleteResultOut, PasswordConfirm, WipeIn
 from app.services.data_admin import delete_account, export_csv, undo_import, wipe_bank_data
 
 router = APIRouter(prefix="/data", tags=["data"])
 SessionDep = Annotated[Session, Depends(get_session)]
-UserDep = Annotated[User, Depends(require_user)]
 
 
 def _check_password(session: Session, user: User, password: str, action: str) -> None:
@@ -31,8 +33,9 @@ def _check_password(session: Session, user: User, password: str, action: str) ->
 
 
 @router.post("/imports/{import_id}/undo", response_model=DeleteResultOut)
-def undo(import_id: int, session: SessionDep) -> DeleteResultOut:
-    result = undo_import(session, import_id)
+def undo(import_id: int, session: SessionDep, _admin: AdminUser) -> DeleteResultOut:
+    with all_accounts(session):
+        result = undo_import(session, import_id)
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Import niet gevonden.")
     return DeleteResultOut(**vars(result))
@@ -40,7 +43,7 @@ def undo(import_id: int, session: SessionDep) -> DeleteResultOut:
 
 @router.post("/accounts/{account_id}/delete", response_model=DeleteResultOut)
 def remove_account(
-    account_id: int, body: PasswordConfirm, session: SessionDep, user: UserDep
+    account_id: int, body: PasswordConfirm, session: SessionDep, user: AdminUser
 ) -> DeleteResultOut:
     _check_password(session, user, body.password, "account_delete")
     result = delete_account(session, account_id)
@@ -50,9 +53,10 @@ def remove_account(
 
 
 @router.post("/wipe", response_model=DeleteResultOut)
-def wipe(body: WipeIn, session: SessionDep, user: UserDep) -> DeleteResultOut:
+def wipe(body: WipeIn, session: SessionDep, user: AdminUser) -> DeleteResultOut:
     _check_password(session, user, body.password, "wipe")
-    return DeleteResultOut(**vars(wipe_bank_data(session)))
+    with all_accounts(session):
+        return DeleteResultOut(**vars(wipe_bank_data(session)))
 
 
 @router.get("/export/transactions", response_class=Response)

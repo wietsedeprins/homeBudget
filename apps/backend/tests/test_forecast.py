@@ -21,7 +21,7 @@ from app.analytics.scope import AccountScope
 from app.main import create_app
 from app.models import Account, Notification
 from app.services.checks import check_cashflow
-from app.services.tokens import create_token
+from tests.conftest import mcp_token
 from tests.kbc_builder import EMPLOYER, LANDLORD, MAIN, SAVINGS, Row, build, monthly
 
 pytestmark = [pytest.mark.db]
@@ -204,8 +204,7 @@ def test_unnamed_account_label_uses_last_digits(loaded: TestClient, session: Ses
 
 @pytest.fixture
 def mcp(session: Session) -> Iterator[TestClient]:
-    value = create_token(session, "claude")
-    session.commit()
+    value = mcp_token(session)
     with TestClient(create_app(), headers={"Authorization": f"Bearer {value}"}) as c:
         yield c
 

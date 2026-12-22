@@ -74,7 +74,11 @@ export type Account = {
   last_balance_date: string | null;
   /** Gezinslid aan wie de rekening toebehoort (Sprint 8); null = niet toegewezen. */
   owner_member_id: number | null;
+  /** Sprint 11: "private" = enkel de eigenaar ziet details, de rest van het gezin enkel totalen. */
+  visibility: AccountVisibility;
 };
+
+export type AccountVisibility = "shared" | "private";
 
 export type DataFreshness = {
   first_transaction_date: string | null;
@@ -255,6 +259,7 @@ export const updateAccount = (
     is_hidden?: boolean;
     low_balance_threshold?: string | null;
     owner_member_id?: number | null;
+    visibility?: AccountVisibility;
   },
 ) => sendJson<Account>("PATCH", `/accounts/${id}`, changes);
 
@@ -267,7 +272,17 @@ export function fetchMonthlySummary(
 }
 
 // --- Authenticatie ----------------------------------------------------------------------------
-export type AuthStatus = { setup_required: boolean; authenticated: boolean; username: string | null };
+export type Role = "admin" | "member";
+export type AuthStatus = {
+  setup_required: boolean;
+  authenticated: boolean;
+  username: string | null;
+  /** Sprint 11: gezin en rol van de aangemelde gebruiker (ontbreekt bij oudere backends). */
+  user_id?: number | null;
+  household_name?: string | null;
+  role?: Role | null;
+  member_id?: number | null;
+};
 export type Credentials = { username: string; password: string };
 
 export const fetchAuthStatus = (fetchImpl: FetchImpl = fetch) =>
@@ -275,6 +290,39 @@ export const fetchAuthStatus = (fetchImpl: FetchImpl = fetch) =>
 export const setupUser = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/setup", c);
 export const login = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/login", c);
 export const logout = () => sendJson<void>("POST", "/auth/logout");
+
+// --- Gebruikers en uitnodigingen (Sprint 11) ---------------------------------------------------
+export type InvitationInfo = { household_name: string; role: Role };
+export type AcceptInvitation = Credentials & { token: string };
+
+export const fetchInvitationInfo = (token: string, fetchImpl: FetchImpl = fetch) =>
+  getJson<InvitationInfo>(`/auth/invitation${query({ token })}`, fetchImpl, API_URL);
+export const acceptInvitation = (body: AcceptInvitation) =>
+  sendJson<AuthStatus>("POST", "/auth/accept-invitation", body);
+
+export type HouseholdUser = {
+  id: number;
+  username: string;
+  role: Role;
+  member_id: number | null;
+  is_me: boolean;
+  last_login_at: string | null;
+};
+export type Invitation = { id: number; role: Role; created_at: string; expires_at: string };
+export type CreatedInvitation = Invitation & { token: string; valid_days: number };
+
+export const fetchUsers = (fetchImpl: FetchImpl = fetch) =>
+  getJson<HouseholdUser[]>("/users", fetchImpl, API_URL);
+export const updateUser = (
+  id: number,
+  changes: { role?: Role; member_id?: number; unlink_member?: boolean },
+) => sendJson<HouseholdUser>("PATCH", `/users/${id}`, changes);
+export const removeUser = (id: number) => sendJson<void>("DELETE", `/users/${id}`);
+export const fetchInvitations = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Invitation[]>("/users/invitations", fetchImpl, API_URL);
+export const createInvitation = (role: Role) =>
+  sendJson<CreatedInvitation>("POST", "/users/invitations", { role });
+export const revokeInvitation = (id: number) => sendJson<void>("DELETE", `/users/invitations/${id}`);
 
 // --- Verrichtingen ----------------------------------------------------------------------------
 export type Transaction = {

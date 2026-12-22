@@ -4,9 +4,10 @@ Lokaal persoonlijk financieel platform voor KBC België-privérekeningen. Het im
 transacties uit KBC CSV-exports, categoriseert ze, beheert budgetten en spaardoelen en laat
 Claude via een **read-only** MCP-server vragen beantwoorden over de gecontroleerde cijfers.
 
-> Status: **versie 1.5** – Sprint 10 (productie- en testomgeving op Proxmox, demodata,
-> `scripts/update.sh`); volgende stap: meerdere gezinnen en abonnement
-> ([docs/ROADMAP.md](docs/ROADMAP.md)). Versie 1.4 – Sprint 9 (thuisserver): FinanceOS op een Proxmox-VM achter Nginx
+> Status: **versie 1.6** – Sprint 11 (meerdere gezinnen op één installatie, gescheiden met
+> PostgreSQL Row Level Security; gebruikers met rollen, uitnodigingen en privé-rekeningen);
+> volgende stap: abonnement ([docs/ROADMAP.md](docs/ROADMAP.md)). Versie 1.5 – Sprint 10
+> (productie- en testomgeving op Proxmox, demodata, `scripts/update.sh`). Versie 1.4 – Sprint 9 (thuisserver): FinanceOS op een Proxmox-VM achter Nginx
 > Proxy Manager, enkel thuis of via Tailscale, met Claude via HTTPS
 > ([docs/DEPLOY.md](docs/DEPLOY.md)); bovenop versie 1.3 – Sprint 8 (gegevensbeheer en gezinsanalyse) afgerond: imports
 > ongedaan maken, rekeningen verwijderen, alles wissen en exporteren, plus een gezinsoverzicht

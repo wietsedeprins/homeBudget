@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { CurrentUserContext } from "@/components/CurrentUser";
 import { account, household, savingsAccount } from "@/tests/fixtures";
 
 import { type AccountsApi, AccountsPage, parseThreshold } from "./AccountsPage";
@@ -152,5 +153,33 @@ describe("AccountsPage", () => {
       />,
     );
     expect(await screen.findByText(/Nog geen rekeningen/)).toBeInTheDocument();
+  });
+
+  it("laat de eigenaar een rekening privé maken en verbergt beheeracties voor leden", async () => {
+    const own = account({ owner_member_id: 1 });
+    const api = {
+      accounts: vi.fn().mockResolvedValue([own]),
+      update: vi.fn().mockResolvedValue(account({ visibility: "private" })),
+      members: vi.fn().mockResolvedValue(household.members),
+      remove: vi.fn(),
+    } satisfies AccountsApi;
+    render(
+      <CurrentUserContext.Provider
+        value={{
+          setup_required: false,
+          authenticated: true,
+          username: "an",
+          role: "member",
+          member_id: 1,
+        }}
+      >
+        <AccountsPage api={api} />
+      </CurrentUserContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Privé maken" }));
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith(1, { visibility: "private" }),
+    );
+    expect(screen.queryByText("Rekening verwijderen")).toBeNull();
   });
 });

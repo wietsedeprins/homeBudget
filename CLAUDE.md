@@ -26,8 +26,9 @@ Samenvattingen: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/SECURITY.md`, 
 - Doelplatform: **macOS Apple Silicon** (arm64-compatibele images en dependencies), plus een
   Linux-VM (Proxmox) voor productie en test (`docs/DEPLOY.md`).
 - Op vraag van de gebruiker (dec 2026) evolueert FinanceOS naar een **dienst voor meerdere
-  gezinnen met abonnement** (Sprint 11–12, `docs/ROADMAP.md`). Tot Sprint 11 klaar is, blijft
-  elke installatie single-tenant; de Mac-installatie met eigen gegevens blijft ondersteund.
+  gezinnen met abonnement** (Sprint 11–12, `docs/ROADMAP.md`). Sinds Sprint 11 kan een
+  installatie meerdere gezinnen bevatten (gescheiden met Row Level Security); de
+  Mac-installatie met eigen gegevens (gezin 1) blijft ondersteund.
 
 ## Repositorystructuur
 
@@ -99,10 +100,10 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 8 – Gegevensbeheer & gezin | Import ongedaan maken, rekening verwijderen, alles wissen, export; gezinsleden, analyse per persoon, verdeling gezamenlijke kosten, kosten per categorie, MCP-tool | Versie 1.3 |
 | 9 – Thuisserver | Proxmox-VM achter Nginx Proxy Manager (HTTPS), enkel LAN/Tailscale, Secure-cookie, MCP via HTTPS, back-ups naar NAS, `docs/DEPLOY.md` | Versie 1.4 |
 | 10 – Omgevingen | Productie + test op dezelfde VM (aparte kloon/project/database), fictieve demodata + banner, `update.sh` (test → productie → Mac) | Versie 1.5 |
-| 11 – Meerdere gezinnen (gepland) | Gezinnen als tenant, gebruikers met rollen, uitnodigingen, privé/gedeelde rekeningen, RLS, migratie naar gezin 1 | Isolatietests over alle routes |
+| 11 – Meerdere gezinnen | Gezinnen als tenant, gebruikers met rollen, uitnodigingen, privé/gedeelde rekeningen, RLS, migratie naar gezin 1 | Versie 1.6 – isolatietests over alle routes |
 | 12 – Abonnement (gepland) | Plannen, betalingen (Mollie/Stripe), registratie + e-mailverificatie, 2FA, publieke toegang, juridische documenten | Eerste betalende gezinnen |
 
-**Huidige status:** Sprint 10 afgerond – versie 1.5; Sprint 11–12 gepland (`docs/ROADMAP.md`). Nieuwe wensen als losse verbeteringen of een volgende sprint
+**Huidige status:** Sprint 11 afgerond – versie 1.6; Sprint 12 gepland (`docs/ROADMAP.md`). Nieuwe wensen als losse verbeteringen of een volgende sprint
 (kandidaten uit het ontwerp, versie 2: extra banken, Open Banking).
 
 ## Commando's
@@ -129,6 +130,11 @@ uv run alembic upgrade head
 # MCP-server (Claude)
 ./scripts/mcp-setup.sh               # bouwt apps/mcp-server + token in ~/.financeos/mcp-token
 ./scripts/mcp-setup.sh --remote https://<adres> <gebruiker>@<server>   # Claude ↔ thuisserver
+
+# Gezinnen (Sprint 11); zonder --household werkt elke CLI-opdracht op gezin 1
+docker compose exec -it backend python -m app.cli create-household "<naam>" <beheerder>
+docker compose exec backend python -m app.cli list-households
+docker compose exec backend python -m app.cli --household 2 create-token claude --user <naam>
 
 # Frontend lokaal
 cd apps/frontend && npm ci
@@ -195,3 +201,22 @@ npm run dev | npm test | npm run typecheck | npm run build
   "DEMO … (fictief)" gelabeld; de frontend toont dan `EnvironmentBanner`.
 - Frontend-proxy: padsegmenten zonder punt (`/data/export/transactions`, niet `….csv`); de
   bestandsnaam komt uit `Content-Disposition`.
+- Gezinnen (Sprint 11): elke gegevenstabel heeft `household_id` via `TenantMixin`
+  (`app/models/base.py`), met als standaardwaarde het gezin van de sessie. Vul het nooit zelf
+  in. PostgreSQL RLS (rol `financeos_app`) scheidt de gezinnen.
+  - Een nieuwe gegevenstabel krijgt in haar migratie `household_id`, ENABLE + FORCE RLS, de
+    policy `tenant_isolation` (zie 0010); `test_every_tenant_table_has_forced_rls` bewaakt dit.
+    Voeg de tabel ook toe aan `clean_db`.
+  - Unieke sleutels gelden altijd per gezin: `(household_id, …)`. `ON CONFLICT` gebruikt
+    dezelfde kolommen.
+  - Sessies buiten een verzoek: `household_session(id)` (`app/db/session.py`). Een sessie zonder
+    gezin ziet niets.
+  - Privé-rekeningen worden in ORM-queries automatisch gefilterd (`app/db/tenant.py`).
+    Aggregaten over het hele gezin, import en beheeracties gebruiken `all_accounts()` of
+    `@household_wide`, en geven nooit details van privé-rekeningen terug.
+  - Geen ruwe `text()`-SQL op gegevens in de app. Beheeracties krijgen `AdminUser`
+    (`require_admin`).
+  - Tests: `client` is beheerder van gezin 1. Andere gebruikers maak je met
+    `as_user(household_id=…, role=…, member_id=…)` (`tests/conftest.py`), MCP-tokens met
+    `mcp_token()`. `tests/test_tenancy.py` bewaakt de isolatie over alle routes.
+

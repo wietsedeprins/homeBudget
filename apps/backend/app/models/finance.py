@@ -14,26 +14,27 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, Money
+from app.models.base import Base, Money, TenantMixin
 
 
-class Category(Base):
+class Category(TenantMixin, Base):
     """Categorie. ``kind='transfer'`` telt niet mee als inkomen of uitgave (bv. sparen)."""
 
     __tablename__ = "categories"
     __table_args__ = (
         CheckConstraint("kind IN ('income', 'expense', 'transfer')", name="kind_valid"),
+        UniqueConstraint("household_id", "name", name="uq_categories_household_name"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
     kind: Mapped[str] = mapped_column(String(10))
     color: Mapped[str | None] = mapped_column(String(7))
     is_system: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class CategorizationRule(Base):
+class CategorizationRule(TenantMixin, Base):
     """Regel: als ``field`` ``pattern`` bevat/is/begint met/als woord bevat, dan ``category_id``.
 
     Voor ``field='counterparty_iban'`` is ``pattern`` de HMAC van het IBAN en ``label`` de
@@ -65,7 +66,7 @@ class CategorizationRule(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class RecurringTransaction(Base):
+class RecurringTransaction(TenantMixin, Base):
     """Herkende terugkerende betaling (abonnement, vaste kost) of terugkerend inkomen."""
 
     __tablename__ = "recurring_transactions"
@@ -103,7 +104,7 @@ class RecurringTransaction(Base):
         return self.previous_amount is not None and self.previous_amount != self.last_amount
 
 
-class Budget(Base):
+class Budget(TenantMixin, Base):
     """Maandbudget voor een uitgavencategorie, geldig vanaf ``start_month`` (eerste dag)."""
 
     __tablename__ = "budgets"
@@ -123,7 +124,7 @@ class Budget(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class SavingsGoal(Base):
+class SavingsGoal(TenantMixin, Base):
     """Spaardoel. Voortgang = laatst bekend saldo van ``account_id``, anders ``manual_amount``."""
 
     __tablename__ = "savings_goals"

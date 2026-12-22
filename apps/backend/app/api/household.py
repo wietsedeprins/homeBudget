@@ -10,10 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.analytics.household import household_categories, household_overview, joint_split
 from app.analytics.summaries import parse_month
+from app.api.deps import AdminUser
 from app.core.identifiers import iban_hmac, is_valid_iban, normalize_iban
 from app.core.masking import mask_iban
 from app.db.session import get_session
-from app.models import Account, AuditLog, HouseholdMember, HouseholdMemberIban, HouseholdSettings
+from app.db.tenant import all_accounts
+from app.models import Account, AuditLog, HouseholdMember, HouseholdMemberIban
 from app.schemas.finance import MonthStr
 from app.schemas.household import (
     GroupRef,
@@ -28,6 +30,7 @@ from app.schemas.household import (
     SettingsIn,
     SplitReportOut,
 )
+from app.services.households import household_settings
 
 router = APIRouter(prefix="/household", tags=["household"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -40,8 +43,9 @@ def _month(value: str | None) -> date | None:
 
 
 def _household(session: Session) -> HouseholdOut:
-    settings = session.get(HouseholdSettings, 1)
+    settings = household_settings(session)
     members = list(session.scalars(select(HouseholdMember).order_by(HouseholdMember.id)))
+    # Enkel ids van zichtbare rekeningen (privé-rekeningen van anderen niet).
     accounts = session.execute(
         select(Account.owner_member_id, Account.id)
         .where(Account.owner_member_id.is_not(None))
@@ -49,7 +53,7 @@ def _household(session: Session) -> HouseholdOut:
     ).all()
     ibans = list(session.scalars(select(HouseholdMemberIban).order_by(HouseholdMemberIban.id)))
     return HouseholdOut(
-        split_mode=settings.split_mode if settings else "equal",  # type: ignore[arg-type]
+        split_mode=settings.split_mode,  # type: ignore[arg-type]
         members=[
             MemberOut(
                 id=m.id,
@@ -81,25 +85,24 @@ def get_household(session: SessionDep) -> HouseholdOut:
 
 
 @router.patch("/settings", response_model=HouseholdOut)
-def update_settings(body: SettingsIn, session: SessionDep) -> HouseholdOut:
-    settings = session.get(HouseholdSettings, 1)
-    if settings is None:
-        settings = HouseholdSettings(id=1)
-        session.add(settings)
+def update_settings(body: SettingsIn, session: SessionDep, _admin: AdminUser) -> HouseholdOut:
+    settings = household_settings(session)
     settings.split_mode = body.split_mode
     session.commit()
     return _household(session)
 
 
 @router.post("/members", response_model=HouseholdOut, status_code=status.HTTP_201_CREATED)
-def create_member(body: MemberIn, session: SessionDep) -> HouseholdOut:
+def create_member(body: MemberIn, session: SessionDep, _admin: AdminUser) -> HouseholdOut:
     session.add(HouseholdMember(name=body.name, split_percent=body.split_percent))
     _commit_unique(session)
     return _household(session)
 
 
 @router.patch("/members/{member_id}", response_model=HouseholdOut)
-def update_member(member_id: int, body: MemberUpdate, session: SessionDep) -> HouseholdOut:
+def update_member(
+    member_id: int, body: MemberUpdate, session: SessionDep, _admin: AdminUser
+) -> HouseholdOut:
     member = session.get(HouseholdMember, member_id)
     if member is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Gezinslid niet gevonden.")
@@ -113,7 +116,7 @@ def update_member(member_id: int, body: MemberUpdate, session: SessionDep) -> Ho
 
 
 @router.delete("/members/{member_id}", response_model=HouseholdOut)
-def delete_member(member_id: int, session: SessionDep) -> HouseholdOut:
+def delete_member(member_id: int, session: SessionDep, _admin: AdminUser) -> HouseholdOut:
     """Rekeningen blijven bestaan maar zijn daarna niet meer toegewezen."""
     member = session.get(HouseholdMember, member_id)
     if member is None:
@@ -124,7 +127,9 @@ def delete_member(member_id: int, session: SessionDep) -> HouseholdOut:
 
 
 @router.post("/members/{member_id}/ibans", response_model=HouseholdOut, status_code=201)
-def add_member_iban(member_id: int, body: MemberIbanIn, session: SessionDep) -> HouseholdOut:
+def add_member_iban(
+    member_id: int, body: MemberIbanIn, session: SessionDep, _admin: AdminUser
+) -> HouseholdOut:
     """Het volledige nummer wordt enkel in het geheugen gebruikt: opslag als HMAC + gemaskeerd."""
     if session.get(HouseholdMember, member_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Gezinslid niet gevonden.")
@@ -154,7 +159,9 @@ def add_member_iban(member_id: int, body: MemberIbanIn, session: SessionDep) -> 
 
 
 @router.delete("/members/{member_id}/ibans/{iban_id}", response_model=HouseholdOut)
-def remove_member_iban(member_id: int, iban_id: int, session: SessionDep) -> HouseholdOut:
+def remove_member_iban(
+    member_id: int, iban_id: int, session: SessionDep, _admin: AdminUser
+) -> HouseholdOut:
     record = session.get(HouseholdMemberIban, iban_id)
     if record is None or record.member_id != member_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rekeningnummer niet gevonden.")
@@ -165,14 +172,16 @@ def remove_member_iban(member_id: int, iban_id: int, session: SessionDep) -> Hou
 
 @router.get("/overview", response_model=HouseholdOverviewOut)
 def overview(session: SessionDep, month: MonthQuery = None) -> HouseholdOverviewOut:
-    return HouseholdOverviewOut.model_validate(household_overview(session, _month(month)))
+    with all_accounts(session):  # aggregaten per gezinslid, ook van privé-rekeningen
+        return HouseholdOverviewOut.model_validate(household_overview(session, _month(month)))
 
 
 @router.get("/categories", response_model=HouseholdCategoriesOut)
 def categories(
     session: SessionDep, month: MonthQuery = None, months: MonthsQuery = 12
 ) -> HouseholdCategoriesOut:
-    report = household_categories(session, _month(month), months)
+    with all_accounts(session):
+        report = household_categories(session, _month(month), months)
     return HouseholdCategoriesOut(
         months=report.months,
         currency=report.currency,
@@ -187,4 +196,5 @@ def categories(
 def split(
     session: SessionDep, month: MonthQuery = None, months: MonthsQuery = 12
 ) -> SplitReportOut:
-    return SplitReportOut.model_validate(joint_split(session, _month(month), months))
+    with all_accounts(session):
+        return SplitReportOut.model_validate(joint_split(session, _month(month), months))

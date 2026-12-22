@@ -1,4 +1,4 @@
-"""Gebruikers en sessies. Eén lokale gebruiker is voldoende; meerdere zijn mogelijk."""
+"""Gebruikers en sessies. Elke gebruiker hoort bij één gezin (Sprint 11)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -14,6 +14,7 @@ from app.core.passwords import (
     token_hash,
     verify_password,
 )
+from app.db.tenant import set_household
 from app.models import AuditLog, User, UserSession
 
 
@@ -32,21 +33,38 @@ def user_count(session: Session) -> int:
     return session.scalar(select(func.count()).select_from(User)) or 0
 
 
-def set_password(session: Session, username: str, password: str) -> tuple[User, bool]:
-    """Maakt de gebruiker aan of zet een nieuw wachtwoord; bestaande sessies vervallen.
+class UsernameTakenError(ValueError):
+    pass
 
-    Geeft ``(user, created)`` terug. Commit niet.
+
+def set_password(
+    session: Session,
+    username: str,
+    password: str,
+    household_id: int | None = None,
+    role: str = "admin",
+) -> tuple[User, bool]:
+    """Maakt de gebruiker aan (in ``household_id``, met ``role``) of zet een nieuw wachtwoord;
+    bestaande sessies vervallen. Geeft ``(user, created)`` terug. Commit niet.
     """
     validate_password(password)
     user = session.scalar(select(User).where(User.username == username))
     created = user is None
     if user is None:
-        user = User(username=username, password_hash=hash_password(password))
+        if household_id is None:
+            raise ValueError("Een nieuwe gebruiker heeft een gezin nodig.")
+        user = User(
+            username=username,
+            password_hash=hash_password(password),
+            household_id=household_id,
+            role=role,
+        )
         session.add(user)
         session.flush()
     else:
         user.password_hash = hash_password(password)
         session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    set_household(session, user.household_id)
     session.add(
         AuditLog(
             action="user_created" if created else "password_changed",

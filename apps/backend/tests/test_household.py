@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.main import create_app
 from app.models import AuditLog, HouseholdMemberIban
-from app.services.tokens import create_token
+from tests.conftest import mcp_token
 from tests.kbc_builder import EMPLOYER, LANDLORD, MAIN, SAVINGS, Row, build
 
 pytestmark = [pytest.mark.db]
@@ -211,8 +211,7 @@ def test_empty_states(client: TestClient) -> None:
 
 @pytest.fixture
 def mcp(session: Session) -> Iterator[TestClient]:
-    value = create_token(session, "claude")
-    session.commit()
+    value = mcp_token(session)
     with TestClient(create_app(), headers={"Authorization": f"Bearer {value}"}) as c:
         yield c
 

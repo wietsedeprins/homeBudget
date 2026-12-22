@@ -24,8 +24,8 @@ from app.models import (
     RecurringTransaction,
     SavingsGoal,
     Transaction,
-    User,
 )
+from tests.conftest import as_user
 from tests.kbc_builder import EMPLOYER, MAIN, SAVINGS, Row, build, monthly
 
 pytestmark = [pytest.mark.db]
@@ -36,8 +36,9 @@ PASSWORD = "fictief-wachtwoord-123"  # noqa: S105
 def web(clean_db: None) -> Iterator[TestClient]:
     """Aangemelde gebruiker met een echt wachtwoord (voor de bevestiging)."""
     app = create_app()
-    user = User(id=1, username="test", password_hash=hash_password(PASSWORD))
-    app.dependency_overrides[require_user] = lambda: user
+    app.dependency_overrides[require_user] = as_user(
+        user_id=1, password_hash=hash_password(PASSWORD)
+    )
     with TestClient(app) as c:
         yield c
 

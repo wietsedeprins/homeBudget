@@ -191,15 +191,17 @@ def check_cashflow(session: Session, today: date) -> int:
     return created
 
 
-def daily_checks(session: Session, now: datetime | None = None) -> str:
+def daily_checks(session: Session, now: datetime | None = None, operator: bool = True) -> str:
+    """Controles voor het gezin van de sessie; ``operator``: ook de installatiecontroles
+    (back-up, sleutel), enkel voor het gezin van de beheerder."""
     now = now or datetime.now(UTC)
     today = now.date()
     counts = (
         check_budgets(session, today),
         check_price_changes(session, today),
         check_stale_imports(session, now),
-        check_backup_configured(session),
-        check_secret_key(session),
+        check_backup_configured(session) if operator else 0,
+        check_secret_key(session) if operator else 0,
         check_savings_opportunities(session),
         check_cashflow(session, today),
     )

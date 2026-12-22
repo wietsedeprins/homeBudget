@@ -17,6 +17,7 @@ from app.analytics.engine import process_all
 from app.core.identifiers import iban_hmac
 from app.core.masking import mask_iban
 from app.core.safe_logging import describe
+from app.db.tenant import household_wide
 from app.imports.base import BankAdapter, ImportIssue, NormalizedTransaction, ParseResult
 from app.models import Account, AuditLog, BankConnection, Import, Transaction
 
@@ -88,6 +89,7 @@ def _get_or_create_account(
     return account
 
 
+@household_wide
 def import_file(
     session: Session, adapter: BankAdapter, filename: str | None, data: bytes
 ) -> Import:

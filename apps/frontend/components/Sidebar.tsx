@@ -5,9 +5,19 @@ import { usePathname } from "next/navigation";
 
 import { NAV_ITEMS } from "@/lib/navigation";
 
-type Props = { username?: string | null; onLogout?: () => void; unread?: number };
+type Props = {
+  username?: string | null;
+  householdName?: string | null;
+  onLogout?: () => void;
+  unread?: number;
+};
 
-export function Sidebar({ username, onLogout, unread = 0 }: Props) {
+export function Sidebar({
+  username,
+  householdName,
+  onLogout,
+  unread = 0,
+}: Props) {
   const pathname = usePathname();
   return (
     <nav className="sidebar" aria-label="Hoofdnavigatie">
@@ -24,7 +34,10 @@ export function Sidebar({ username, onLogout, unread = 0 }: Props) {
               >
                 {item.label}
                 {item.href === "/meldingen" && unread > 0 ? (
-                  <span className="nav-count" aria-label={`${unread} ongelezen`}>
+                  <span
+                    className="nav-count"
+                    aria-label={`${unread} ongelezen`}
+                  >
                     {unread > 99 ? "99+" : unread}
                   </span>
                 ) : null}
@@ -42,7 +55,12 @@ export function Sidebar({ username, onLogout, unread = 0 }: Props) {
       </ul>
       {username && onLogout ? (
         <div className="sidebar-user">
-          <span>{username}</span>
+          <span>
+            {username}
+            {householdName ? (
+              <small className="muted"> · {householdName}</small>
+            ) : null}
+          </span>
           <button type="button" className="link-button" onClick={onLogout}>
             Afmelden
           </button>

@@ -304,6 +304,15 @@ def _restore_into(settings: Settings, database: str, dump: bytes) -> None:
         database,
         stdin=dump,
     )
+    # De dump bevat geen rechten: die van de app-rol opnieuw zetten (Sprint 11).
+    from app.db.rls import apply_grants
+
+    engine = create_engine(_url(settings, database))
+    try:
+        with engine.begin() as conn:
+            apply_grants(conn)
+    finally:
+        engine.dispose()
 
 
 def _verify(settings: Settings, database: str, manifest: dict[str, Any]) -> dict[str, int]:

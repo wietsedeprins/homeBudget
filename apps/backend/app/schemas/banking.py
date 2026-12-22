@@ -42,6 +42,8 @@ class AccountOut(BaseModel):
     is_hidden: bool
     low_balance_threshold: Decimal | None
     owner_member_id: int | None
+    # shared = hele gezin ziet de details; private = enkel de gebruiker van het gezinslid.
+    visibility: Literal["shared", "private"]
     provider: str
     transaction_count: int
     last_balance: Decimal | None
@@ -91,6 +93,8 @@ class AccountUpdate(BaseModel):
     )
     # Gezinslid (null = niet toegewezen). Gezamenlijke rekeningen horen bij het gezin samen.
     owner_member_id: int | None = None
+    # Enkel de gebruiker die aan het gezinslid-eigenaar gekoppeld is, mag dit wijzigen.
+    visibility: Literal["shared", "private"] | None = None
 
     @field_validator("name")
     @classmethod
