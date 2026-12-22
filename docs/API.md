@@ -61,6 +61,45 @@ curl -c /tmp/fos.cookies -H 'Content-Type: application/json' \
 curl -b /tmp/fos.cookies http://127.0.0.1:8000/summary/monthly
 ```
 
+### Publieke dienst (Sprint 12)
+
+Zonder aanmelden (rate limit per IP in de publieke modus):
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/public/info` | Uitbater, contact, `registration_open`, `billing`, proefdagen, publieke plannen |
+| POST | `/auth/login` | Gebruikersnaam **of e-mailadres** + wachtwoord. Met 2FA: `{two_factor_pending, challenge}`, geen cookie |
+| POST | `/auth/login/totp` | `{challenge, code}`: TOTP-code of herstelcode → sessie |
+| POST | `/auth/register` | `{household_name, username, email, password, accept_terms}`; enkel met `FINANCEOS_PUBLIC` (anders 404); neutraal antwoord |
+| POST | `/auth/verify-email` | `{token}` uit de mail |
+| POST | `/auth/resend-verification` | `{email}`; neutraal antwoord |
+| POST | `/auth/forgot-password` | `{email}`; neutraal antwoord; 503 zonder mailserver |
+| POST | `/auth/reset-password` | `{token, password}`; beëindigt alle sessies |
+| POST | `/billing/webhook/mollie` | Form `id=tr_…` (Mollie); status wordt bij Mollie opgevraagd |
+
+`GET /auth/status` geeft daarnaast `registration_open`, `email`, `email_verified`,
+`two_factor_enabled`, `two_factor_setup_required` en `read_only`.
+
+Aangemeld:
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/account` | Gebruikersnaam, e-mail (bevestigd?), 2FA aan, resterende herstelcodes |
+| POST | `/account/email` | `{email, password}`; nieuw adres moet bevestigd worden |
+| POST | `/account/password` | `{current_password, new_password}`; andere sessies vervallen |
+| POST | `/account/2fa/setup` | `{password}` → `{secret, otpauth_uri}` (nog niet actief) |
+| POST | `/account/2fa/enable` | `{code}` → `{recovery_codes}` (eenmalig getoond) |
+| POST | `/account/2fa/recovery-codes` | `{password, code}` → nieuwe herstelcodes |
+| POST | `/account/2fa/disable` | `{password, code}` |
+| GET | `/billing` | Status, plan, proef/periode/toegang tot, gebruik, plannen |
+| POST | `/billing/checkout` | Beheerder; `{plan: "basis"\|"plus"}` → `{checkout_url}` (Mollie) of `null` bij een planwijziging |
+| POST | `/billing/cancel` | Beheerder; geen nieuwe betalingen, toegang tot einde periode + respijt |
+
+Alleen-lezen: wijzigende verzoeken geven **402** als het abonnement verlopen is (behalve
+`/billing`, `/account`, `/data/…` en `/notifications`). In de publieke modus geven
+beheeracties **403** zolang de beheerder geen 2FA heeft. Een import die het maximum aantal
+rekeningen van het plan overschrijdt, mislukt met een Nederlandse foutmelding.
+
 ### Finance Engine (Sprint 2)
 
 | Methode | Pad | Beschrijving |

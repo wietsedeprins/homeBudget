@@ -220,3 +220,21 @@ app. Een nieuw gezin krijgt ze via `create_household()`.
 
 - Geldbedragen: `NUMERIC(14,2)` / `Money`, nooit floating-point.
 - Schemawijzigingen uitsluitend via Alembic.
+
+## Publieke dienst (Sprint 12, migratie 0011)
+
+- `users`: `email` (uniek, kleine letters), `email_verified_at`, `totp_secret` (AES-GCM),
+  `totp_enabled_at`, `totp_last_step`, `recovery_codes` (JSONB met SHA-256-hashes). Geen RLS.
+- `auth_tokens`: eenmalige tokens per gebruiker (`purpose` = `verify_email` |
+  `reset_password` | `totp_login`), `token_hash` uniek, `attempts`, `expires_at`, `used_at`.
+  Geen RLS (zoals `user_sessions`).
+- `plans`: `code` (PK: `trial`, `basis`, `plus`), `name`, `price_month` (NUMERIC(14,2)),
+  `currency`, `max_users`, `max_accounts` (NULL = onbeperkt), `is_public`, `sort_order`.
+  Startwaarden: Proef € 0 (6/onbeperkt, niet publiek), Basis € 3,00 (2/4), Plus € 6,00
+  (6/onbeperkt). De app-rol kan enkel lezen; aanpassen via `psql` (docs/DEPLOY.md, 13.4).
+- `subscriptions` (RLS): één per gezin; `plan_code`, `status` (`trialing` | `active` |
+  `past_due` | `canceled` | `expired`), `trial_ends_at`, `current_period_end`,
+  `pending_plan_code`, `mollie_customer_id` (uniek), `mollie_subscription_id`. Gezinnen zonder
+  rij (CLI, gezin van de uitbater) betalen niet.
+- `billing_events` (RLS): logboek van Mollie-betalingen (`provider_ref`, `kind`, `status`,
+  `amount` NUMERIC(14,2), `currency`); geen betaalgegevens.

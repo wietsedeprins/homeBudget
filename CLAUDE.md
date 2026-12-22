@@ -101,9 +101,9 @@ tests/              Integratie-/end-to-endtests over meerdere apps heen
 | 9 – Thuisserver | Proxmox-VM achter Nginx Proxy Manager (HTTPS), enkel LAN/Tailscale, Secure-cookie, MCP via HTTPS, back-ups naar NAS, `docs/DEPLOY.md` | Versie 1.4 |
 | 10 – Omgevingen | Productie + test op dezelfde VM (aparte kloon/project/database), fictieve demodata + banner, `update.sh` (test → productie → Mac) | Versie 1.5 |
 | 11 – Meerdere gezinnen | Gezinnen als tenant, gebruikers met rollen, uitnodigingen, privé/gedeelde rekeningen, RLS, migratie naar gezin 1 | Versie 1.6 – isolatietests over alle routes |
-| 12 – Abonnement (gepland) | Plannen, betalingen (Mollie/Stripe), registratie + e-mailverificatie, 2FA, publieke toegang, juridische documenten | Eerste betalende gezinnen |
+| 12 – Publieke dienst | Plannen (Proef/Basis/Plus), Mollie, registratie + e-mailverificatie, wachtwoordherstel, 2FA (TOTP), alleen-lezen na respijt, rate limiting per IP, Cloudflare Tunnel, juridische sjablonen | Versie 1.7 |
 
-**Huidige status:** Sprint 11 afgerond – versie 1.6; Sprint 12 gepland (`docs/ROADMAP.md`). Nieuwe wensen als losse verbeteringen of een volgende sprint
+**Huidige status:** Sprint 12 afgerond – versie 1.7 (`docs/ROADMAP.md`). Nieuwe wensen als losse verbeteringen of een volgende sprint
 (kandidaten uit het ontwerp, versie 2: extra banken, Open Banking).
 
 ## Commando's
@@ -216,7 +216,22 @@ npm run dev | npm test | npm run typecheck | npm run build
     `@household_wide`, en geven nooit details van privé-rekeningen terug.
   - Geen ruwe `text()`-SQL op gegevens in de app. Beheeracties krijgen `AdminUser`
     (`require_admin`).
+  - Uitzondering: `subscriptions`/`billing_events` hebben RLS; de Mollie-webhook zet eerst het
+    gezin uit de bij Mollie opgevraagde betaling. `plans` is enkel leesbaar voor de app-rol.
   - Tests: `client` is beheerder van gezin 1. Andere gebruikers maak je met
     `as_user(household_id=…, role=…, member_id=…)` (`tests/conftest.py`), MCP-tokens met
     `mcp_token()`. `tests/test_tenancy.py` bewaakt de isolatie over alle routes.
-
+- Publieke dienst (Sprint 12): alles achter `FINANCEOS_PUBLIC` en `FINANCEOS_BILLING`
+  (standaard uit; Mac en test blijven zoals ze zijn). Het gezin van de uitbater betaalt nooit.
+  - Eenmalige tokens enkel via `app/services/auth_tokens.py` (hash, vervaldatum, één keer).
+    Mails via `app/services/mailer.py` (`memory` in tests: `OUTBOX`); nooit financiële gegevens
+    of wachtwoorden in mails. Antwoorden op registratie/herstel verraden niet of een adres bestaat.
+  - TOTP in `app/core/totp.py` (geheim versleuteld, herstelcodes als hash, `totp_last_step`
+    tegen hergebruik). `require_admin` weigert beheerders zonder 2FA in de publieke modus.
+  - Abonnementen in `app/services/billing.py`; Mollie enkel via `app/services/mollie.py`
+    (stdlib, tests: `set_mollie(FakeMollie)`). Webhooks nooit vertrouwen: betaling opvragen.
+    Alleen-lezen (402) zit in `require_user` voor niet-GET; `/billing`, `/account`, `/data/`
+    en `/notifications` blijven toegestaan. Bedragen als `Decimal`.
+  - Publieke auth-routes krijgen `dependencies=Limited` (rate limit per IP, `app/core/ratelimit.py`).
+    Nieuwe publieke pagina's in de frontend toevoegen aan `PUBLIC_PATHS` in `AuthGate`.
+  - Facturatiepagina is `/plan` ("Plan en betaling"); `/abonnementen` = terugkerende betalingen.

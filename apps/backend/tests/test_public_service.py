@@ -518,7 +518,7 @@ def test_user_limit_on_invitations(clean_db: None, public: None, anon_client: Te
 
 
 @pytest.mark.db
-def test_rate_limit_per_ip(clean_db: None, anon_client: TestClient) -> None:
+def test_rate_limit_per_ip(clean_db: None, public: None, anon_client: TestClient) -> None:
     codes = [
         anon_client.post("/auth/login", json={"username": f"u{i}", "password": "x"}).status_code
         for i in range(31)

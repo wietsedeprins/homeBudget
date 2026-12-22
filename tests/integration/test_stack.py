@@ -353,6 +353,48 @@ def test_invitation_and_second_household(web: Http) -> None:
     assert [u["username"] for u in other.api("GET", "/users")] == ["tweede"]
 
 
+def _totp(secret: str, offset: int = 0) -> str:
+    """RFC 6238 (SHA-1, 30 s, 6 cijfers) met de standaardbibliotheek."""
+    import base64
+    import hashlib
+    import hmac
+    import struct
+
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    step = int(time.time() // 30) + offset
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    pos = digest[-1] & 0x0F
+    return str((struct.unpack(">I", digest[pos : pos + 4])[0] & 0x7FFFFFFF) % 10**6).zfill(6)
+
+
+def test_public_service_defaults_and_two_factor(web: Http) -> None:
+    """Sprint 12: zonder publieke modus geen registratie of abonnement; 2FA werkt via de proxy."""
+    info = web.api("GET", "/public/info")
+    assert info["registration_open"] is False and info["billing"] is False
+    body = {"household_name": "x", "username": "nieuw", "email": "nieuw@example.test",
+            "password": PASSWORD, "accept_terms": True}
+    web.api("POST", "/auth/register", body, expect=404)
+    assert web.api("GET", "/billing")["status"] == "free"
+
+    member = Http()
+    invite = web.api("POST", "/users/invitations", {"role": "member"}, expect=201)
+    body = {"token": invite["token"], "username": "tweestap", "password": PASSWORD}
+    member.api("POST", "/auth/accept-invitation", body, expect=201)
+    setup = member.api("POST", "/account/2fa/setup", {"password": PASSWORD})
+    codes = member.api("POST", "/account/2fa/enable", {"code": _totp(setup["secret"])})
+    assert len(codes["recovery_codes"]) == 10
+    fresh = Http()
+    first = fresh.api("POST", "/auth/login", {"username": "tweestap", "password": PASSWORD})
+    assert first["two_factor_pending"] is True and first["authenticated"] is False
+    fresh.api("GET", "/accounts", expect=401)
+    done = fresh.api(
+        "POST", "/auth/login/totp",
+        {"challenge": first["challenge"], "code": codes["recovery_codes"][0]},
+    )
+    assert done["authenticated"] is True
+    assert fresh.api("GET", "/account")["recovery_codes_left"] == 9
+
+
 def test_wipe_requires_password_then_clears_bank_data(web: Http) -> None:
     body = {"password": "fout-wachtwoord", "confirm": "ALLES WISSEN"}
     web.api("POST", "/data/wipe", body, expect=403)

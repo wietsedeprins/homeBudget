@@ -57,7 +57,15 @@ auth_limiter = RateLimiter(limit=30, window_seconds=600)
 
 
 def limit_auth(request: Request) -> None:
-    """FastAPI-dependency voor publieke authenticatieroutes."""
+    """FastAPI-dependency voor publieke authenticatieroutes.
+
+    Enkel actief in de publieke modus of achter een vertrouwde proxy: zonder doorgegeven
+    IP-adres komen alle verzoeken van de frontend-container en zou de limiet voor het hele
+    gezin samen gelden. Lokaal beschermt de vertraging per gebruikersnaam (``throttle``).
+    """
+    settings = get_settings()
+    if not (settings.financeos_public or settings.financeos_trust_forwarded):
+        return
     if not auth_limiter.hit(client_ip(request)):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
