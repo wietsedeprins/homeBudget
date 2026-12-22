@@ -291,6 +291,28 @@ cd <kloon op je Mac> && ./scripts/update.sh
 Productie weigert een werkbranch: probeer die eerst in test. Gaat er iets mis, dan staat de
 back-up van net vóór de update in de back-upmap (`docs/BACKUP.md`, "Herstellen").
 
+## 12. Een tweede gezin of extra gebruikers (Sprint 11)
+
+Na de update naar versie 1.6 staan al je gegevens in gezin 1 ("Mijn gezin") en ben jij
+beheerder. Er verandert niets aan wat je ziet.
+
+- **Je partner of een gezinslid toevoegen.** Ga naar Gezin → "Iemand uitnodigen" en geef de
+  link door (eenmalig, 7 dagen geldig). Koppel de nieuwe gebruiker daarna aan een gezinslid.
+  Wie een eigen rekening privé zet (Rekeningen → "Privé maken"), toont de andere gebruikers
+  enkel nog totalen.
+- **Een ander gezin op dezelfde server.** Dit gezin ziet niets van het jouwe:
+  ```bash
+  docker compose exec -it backend python -m app.cli create-household "Gezin Peeters" an
+  ```
+  Dat gezin importeert via de webinterface. De importmap op de server blijft van gezin 1.
+- **Claude voor een andere gebruiker.** Een token ziet wat die gebruiker ziet:
+  ```bash
+  docker compose exec backend python -m app.cli --household 2 create-token claude-an --user an
+  ```
+
+Publieke registratie, betalingen en 2FA volgen pas in Sprint 12. Houd de server dus voorlopig
+enkel bereikbaar via LAN of Tailscale.
+
 ## Controlelijst
 
 - [ ] Geen port forwarding op de router; enkel LAN + Tailscale.

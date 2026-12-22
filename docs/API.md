@@ -17,7 +17,7 @@ De volledige, actuele specificatie staat in OpenAPI op http://127.0.0.1:8000/doc
 | GET | `/imports?limit=50` | Importgeschiedenis, nieuwste eerst |
 | GET | `/imports/{id}` | Eén import met fouten en waarschuwingen |
 | GET | `/accounts` | Rekeningen met gemaskeerd nummer, `kind`, `is_hidden`, aantal verrichtingen en laatst bekend (geïmporteerd) saldo |
-| PATCH | `/accounts/{id}` | `name` (max. 100, leeg = geen naam), `kind` (`checking`/`savings`/`joint`/`other`), `is_hidden`, `low_balance_threshold` (decimale string, max. 2 decimalen, mag negatief; `null` = € 0). Enkel lokaal; auditlog zonder waarden |
+| PATCH | `/accounts/{id}` | `name` (max. 100, leeg = geen naam), `kind` (`checking`/`savings`/`joint`/`other`), `is_hidden`, `low_balance_threshold` (decimale string, max. 2 decimalen, mag negatief; `null` = € 0), `visibility` (`shared`/`private`, Sprint 11: enkel de gebruiker van het gezinslid-eigenaar; `403` anders, `422` voor een gezamenlijke of niet-eigen rekening). Enkel lokaal; auditlog zonder waarden |
 | GET | `/transactions` | Filters: `account_id`, `account_kind`, `date_from`, `date_to`, `q` (zoekt in omschrijving, tegenpartij, mededeling), `limit` (1–500), `offset`. Nieuwste eerst. |
 
 ### Authenticatie (Sprint 3)
@@ -27,10 +27,30 @@ zonder geldige sessie antwoorden ze `401`.
 
 | Methode | Pad | Beschrijving |
 |---|---|---|
-| GET | `/auth/status` | `{setup_required, authenticated, username}` |
+| GET | `/auth/status` | `{setup_required, authenticated, username, user_id, household_name, role, member_id}` (Sprint 11) |
 | POST | `/auth/setup` | `{username, password}`: eerste gebruiker (enkel als er nog geen is, anders `409`); wachtwoord ≥ 12 tekens (`422`) |
 | POST | `/auth/login` | `{username, password}`: zet de sessiecookie; `401` bij fout, `429` na 5 fouten (1 minuut) |
 | POST | `/auth/logout` | Beëindigt de sessie (`204`) |
+| GET | `/auth/invitation?token=…` | Sprint 11: `{household_name, role}` van een geldige uitnodiging; `404` als ze ongeldig, gebruikt of verlopen is |
+| POST | `/auth/accept-invitation` | `{token, username, password}`: maakt een gebruiker in het gezin van de uitnodiging en meldt aan (`201`); `404` ongeldig, `409` naam bezet, `422` zwak wachtwoord |
+
+### Gebruikers en uitnodigingen (Sprint 11)
+
+Alles binnen het gezin van de aangemelde gebruiker. Wijzigen kan enkel een beheerder (`403`
+voor een lid).
+
+| Methode | Pad | Beschrijving |
+|---|---|---|
+| GET | `/users` | Gebruikers van het gezin: `id`, `username`, `role`, `member_id`, `is_me`, `last_login_at` |
+| PATCH | `/users/{id}` | `role` (`admin`/`member`), `member_id` (koppelen aan een gezinslid) of `unlink_member: true`. `422`: laatste beheerder, onbekend gezinslid, gezinslid al gekoppeld, gebruiker van een ander gezin |
+| DELETE | `/users/{id}` | Gebruiker, zijn sessies en tokens verwijderen (`204`); niet jezelf en niet de laatste beheerder (`422`) |
+| GET | `/users/invitations` | Openstaande uitnodigingen (zonder token) |
+| POST | `/users/invitations` | `{role}`: nieuwe uitnodiging (`201`), met `token` (enkel nu) en `valid_days`. De frontend maakt er `/uitnodiging?token=…` van |
+| DELETE | `/users/invitations/{id}` | Uitnodiging intrekken (`204`) |
+
+Enkel voor beheerders: `POST /data/wipe`, `POST /data/accounts/{id}/delete`,
+`POST /data/imports/{id}/undo`, `PATCH /household/settings` en alle wijzigingen onder
+`/household/members`.
 
 De webinterface roept de API aan via de frontend: `http://127.0.0.1:3000/api/backend/<pad>`.
 Met curl rechtstreeks op de backend:

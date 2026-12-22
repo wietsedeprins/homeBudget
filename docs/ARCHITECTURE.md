@@ -247,3 +247,35 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
 - `GET /health` geeft `environment`; `components/EnvironmentBanner.tsx` toont in test een banner.
 - `scripts/update.sh`: back-up → `git pull --ff-only` (of een opgegeven branch/tag) →
   `docker compose up -d --build --wait` → health. Volgende stappen: `docs/ROADMAP.md`.
+
+## Meerdere gezinnen (Sprint 11)
+
+- **Tenant = gezin.** Elke gegevensrij heeft `household_id`.
+  - `require_user` en `require_mcp_token` (`app/api/deps.py`) koppelen de databasesessie van het
+    verzoek aan het gezin van de gebruiker en aan de gebruiker als *kijker*.
+  - Daarvoor dient `set_household()` in `app/db/tenant.py`.
+- **Row Level Security.** De app-engine (`app/db/session.py`) doet `SET ROLE financeos_app` bij
+  elke verbinding. Een `after_begin`-event zet `app.household_id` per transactie, en PostgreSQL
+  filtert alles. `get_admin_engine()` (zonder rolwissel) dient enkel voor testopkuis;
+  migraties en back-ups hebben hun eigen engines.
+- **Privé-rekeningen.**
+  - Een `do_orm_execute`-event voegt `with_loader_criteria` toe op `Account`, `Transaction` en
+    `RecurringTransaction`: gedeelde rekeningen plus die van het eigen gezinslid.
+  - `all_accounts(session)` en de decorator `@household_wide` schakelen dat uit voor import,
+    `process_all()`, gegevensbeheer en de gezinsanalyse (enkel aggregaten).
+  - Nieuwe ORM-queries zijn dus automatisch veilig. Ruwe `text()`-SQL op gegevens hoort niet in
+    de app.
+- **Achtergrond en CLI.**
+  - `household_session(id)` geeft een sessie voor één gezin, zonder kijker.
+  - De scheduler loopt `maintenance` per gezin (`maintenance_all`).
+  - Importmap, back-up en hersteltest horen bij `FINANCEOS_OPERATOR_HOUSEHOLD`.
+  - CLI-opdrachten nemen `--household` (standaard 1).
+- **Nieuwe gezinnen.** `create_household()` (`app/services/households.py`) kopieert de
+  sjablonen `category_templates` en `rule_templates` en maakt de instellingen aan. Via de CLI:
+  `create-household "<naam>" <beheerder>`.
+- **Frontend.**
+  - `CurrentUserContext` (in `AuthGate`) geeft rol en gezinslid door. `useIsAdmin()` verbergt
+    beheeracties.
+  - `/uitnodiging` werkt zonder aanmelden.
+  - De Gezin-pagina toont `UsersPanel`, en Rekeningen heeft de knop "Privé maken".
+

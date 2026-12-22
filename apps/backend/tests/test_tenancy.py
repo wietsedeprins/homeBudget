@@ -352,3 +352,25 @@ def test_masked_iban_only(two_households: int) -> None:
     with _client(household_id=two_households) as two:
         text_ = two.get("/accounts").text
         assert MAIN not in text_ and not re.search(r"BE\d{14}", text_)
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_every_tenant_table_has_forced_rls() -> None:
+    """Elke tabel met household_id (behalve de aanmeldtabellen) staat onder FORCE RLS."""
+    from app.db.session import get_admin_engine
+
+    unscoped = {"users", "api_tokens", "invitations"}
+    with get_admin_engine().connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, "
+                "EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname "
+                "AND p.policyname = 'tenant_isolation') "
+                "FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid "
+                "WHERE a.attname = 'household_id' AND c.relkind = 'r' "
+                "AND c.relnamespace = 'public'::regnamespace"
+            )
+        ).all()
+    tenant = [r for r in rows if r[0] not in unscoped]
+    assert len(tenant) >= 17
+    assert [r[0] for r in tenant if not (r[1] and r[2] and r[3])] == []

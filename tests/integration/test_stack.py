@@ -328,6 +328,31 @@ def test_scheduler_runs_maintenance(web: Http) -> None:
     assert {"daily_checks", "monthly_report"} <= jobs, jobs
 
 
+def test_invitation_and_second_household(web: Http) -> None:
+    """Sprint 11: een uitgenodigd lid ziet het gezin; een ander gezin ziet niets."""
+    invite = web.api("POST", "/users/invitations", {"role": "member"}, expect=201)
+    member = Http()
+    info = member.api("GET", f"/auth/invitation?token={invite['token']}")
+    assert info["role"] == "member"
+    body = {"token": invite["token"], "username": "lid", "password": PASSWORD}
+    assert member.api("POST", "/auth/accept-invitation", body, expect=201)["role"] == "member"
+    assert len(member.api("GET", "/accounts")) == 1
+    member.api("POST", "/data/wipe", {"password": PASSWORD, "confirm": "ALLES WISSEN"}, expect=403)
+
+    out = compose(
+        "exec", "-T", "backend", "python", "-m", "app.cli", "create-household", "Gezin Twee",
+        "tweede", stdin=f"{PASSWORD}\n{PASSWORD}\n".encode(),
+    )
+    assert "Gezin Twee" in out
+    other = Http()
+    other.api("POST", "/auth/login", {"username": "tweede", "password": PASSWORD})
+    assert other.api("GET", "/auth/status")["household_name"] == "Gezin Twee"
+    assert other.api("GET", "/accounts") == []
+    assert other.api("GET", "/transactions")["total"] == 0
+    assert other.api("GET", "/categories")  # eigen standaardcategorieën
+    assert [u["username"] for u in other.api("GET", "/users")] == ["tweede"]
+
+
 def test_wipe_requires_password_then_clears_bank_data(web: Http) -> None:
     body = {"password": "fout-wachtwoord", "confirm": "ALLES WISSEN"}
     web.api("POST", "/data/wipe", body, expect=403)
