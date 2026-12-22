@@ -40,7 +40,7 @@ def notify(
             link=link,
             dedup_key=dedup_key,
         )
-        .on_conflict_do_nothing(index_elements=["dedup_key"])
+        .on_conflict_do_nothing(index_elements=["household_id", "dedup_key"])
         .returning(Notification.id)
     )
     return session.execute(stmt).scalar() is not None

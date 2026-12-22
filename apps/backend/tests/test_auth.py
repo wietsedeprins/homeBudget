@@ -47,17 +47,17 @@ class TestAuthFlow:
         assert anon_client.get("/health").status_code == 200
 
     def test_setup_then_login_logout(self, anon_client: TestClient, session: Session) -> None:
-        assert anon_client.get("/auth/status").json() == {
-            "setup_required": True,
-            "authenticated": False,
-            "username": None,
-        }
+        status = anon_client.get("/auth/status").json()
+        assert status["setup_required"] is True and status["authenticated"] is False
+        assert status["username"] is None and status["household_name"] is None
         r = anon_client.post("/auth/setup", json=CREDS)
         assert r.status_code == 201
         cookie = r.headers["set-cookie"]
         assert "HttpOnly" in cookie and "SameSite=strict" in cookie
         assert anon_client.get("/accounts").status_code == 200
-        assert anon_client.get("/auth/status").json()["username"] == "wietse"
+        me = anon_client.get("/auth/status").json()
+        assert me["username"] == "wietse" and me["role"] == "admin"
+        assert me["household_name"] == "Mijn gezin"
 
         # Tweede setup kan niet meer.
         assert anon_client.post("/auth/setup", json=CREDS).status_code == 409

@@ -18,25 +18,29 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, Money
+from app.models.base import Base, Money, TenantMixin
 
 
-class BankConnection(Base):
+class BankConnection(TenantMixin, Base):
     """Een gegevensbron, bv. ``kbc_csv`` of later een PSD2-provider."""
 
     __tablename__ = "bank_connections"
+    __table_args__ = (
+        UniqueConstraint("household_id", "provider", name="uq_bank_connections_household_provider"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    provider: Mapped[str] = mapped_column(String(50), unique=True)
+    provider: Mapped[str] = mapped_column(String(50))
     display_name: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), server_default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 ACCOUNT_KINDS = ("checking", "savings", "joint", "other")
+VISIBILITIES = ("shared", "private")
 
 
-class Account(Base):
+class Account(TenantMixin, Base):
     """Bankrekening. Het IBAN wordt enkel als HMAC en gemaskeerd bewaard.
 
     ``kind`` groepeert rekeningen (zicht, spaar, gezamenlijk, andere). Een verborgen rekening
@@ -44,16 +48,21 @@ class Account(Base):
     MCP-tools; haar verrichtingen blijven bewaard en zichtbaar bij Transacties.
     ``low_balance_threshold``: de cashflowvoorspelling waarschuwt wanneer het verwachte saldo
     daaronder zakt (leeg = € 0).
+    ``visibility`` (Sprint 11): ``shared`` = het hele gezin ziet alles; ``private`` = enkel de
+    gebruiker die aan ``owner_member_id`` gekoppeld is ziet de details, de anderen enkel
+    aggregaten (gezinsoverzicht).
     """
 
     __tablename__ = "accounts"
     __table_args__ = (
         CheckConstraint("kind IN ('checking', 'savings', 'joint', 'other')", name="kind_valid"),
+        CheckConstraint("visibility IN ('shared', 'private')", name="visibility_valid"),
+        UniqueConstraint("household_id", "iban_hmac", name="uq_accounts_household_iban_hmac"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     bank_connection_id: Mapped[int] = mapped_column(ForeignKey("bank_connections.id"))
-    iban_hmac: Mapped[str] = mapped_column(String(64), unique=True)
+    iban_hmac: Mapped[str] = mapped_column(String(64))
     iban_masked: Mapped[str] = mapped_column(String(34))
     name: Mapped[str | None] = mapped_column(String(100))
     currency: Mapped[str] = mapped_column(String(3))
@@ -64,12 +73,13 @@ class Account(Base):
     owner_member_id: Mapped[int | None] = mapped_column(
         ForeignKey("household_members.id", ondelete="SET NULL")
     )
+    visibility: Mapped[str] = mapped_column(String(10), server_default="shared")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     bank_connection: Mapped[BankConnection] = relationship()
 
 
-class Import(Base):
+class Import(TenantMixin, Base):
     """Eén importpoging van een bestand, ook als die mislukte."""
 
     __tablename__ = "imports"
@@ -91,7 +101,7 @@ class Import(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class Transaction(Base):
+class Transaction(TenantMixin, Base):
     """Genormaliseerde bankverrichting. ``amount`` is negatief voor uitgaven."""
 
     __tablename__ = "transactions"
@@ -149,11 +159,19 @@ class Transaction(Base):
 
 
 class AuditLog(Base):
-    """Belangrijke handelingen. Bevat nooit volledige rekeningnummers of transactiedetails."""
+    """Belangrijke handelingen. Bevat nooit volledige rekeningnummers of transactiedetails.
+
+    ``household_id`` komt uit de sessie; systeemregels zonder gezin zijn voor de app onzichtbaar.
+    """
 
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    household_id: Mapped[int | None] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"),
+        index=True,
+        server_default=text("app_current_household()"),
+    )
     action: Mapped[str] = mapped_column(String(50))
     entity: Mapped[str] = mapped_column(String(50))
     entity_id: Mapped[int | None]

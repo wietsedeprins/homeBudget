@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     financeos_auto_import: bool = True
     financeos_import_scan_minutes: int = 5
     financeos_stale_import_days: int = 14
+    # Gezin van de beheerder van de installatie (Sprint 11): importmap, back-ups en
+    # installatiemeldingen (back-up, sleutel) horen bij dit gezin.
+    financeos_operator_household: int = 1
     # Back-ups: versleuteld met een wachtwoordzin (AES-256-GCM, sleutel via scrypt).
     # Zonder wachtwoordzin worden geen back-ups gemaakt (en verschijnt er een melding).
     financeos_backup_dir: str = "/data/backups"

@@ -34,7 +34,7 @@ def generate_monthly_report(session: Session, month: date) -> Report:
     }
     stmt = insert(Report).values(**values)
     stmt = stmt.on_conflict_do_update(
-        constraint="uq_reports_kind_period",
+        constraint="uq_reports_household_kind_period_start",
         set_={
             "title": stmt.excluded.title,
             "content": stmt.excluded.content,

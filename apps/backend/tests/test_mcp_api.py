@@ -18,7 +18,7 @@ from app.cli import main as cli_main
 from app.core.formatting import money
 from app.main import create_app
 from app.models import ApiToken
-from app.services.tokens import create_token
+from tests.conftest import mcp_token
 from tests.kbc_builder import EMPLOYER, LANDLORD, MAIN, SAVINGS, Row, build, monthly
 from tests.routes import api_routes
 
@@ -127,8 +127,7 @@ def dataset() -> bytes:
 
 @pytest.fixture
 def mcp(session: Session) -> Iterator[TestClient]:
-    value = create_token(session, "claude")
-    session.commit()
+    value = mcp_token(session)
     with TestClient(create_app(), headers={"Authorization": f"Bearer {value}"}) as c:
         yield c
 
@@ -179,8 +178,11 @@ class TestMcpApi:
     def test_token_lifecycle_via_cli(
         self, session: Session, anon_client: TestClient, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        assert cli_main(["create-token", "claude"]) == 1  # nog geen gebruiker
+        mcp_token(session, "beheerder")
+        capsys.readouterr()
         assert cli_main(["create-token", "claude"]) == 0
-        value = capsys.readouterr().out.splitlines()[1]
+        value = capsys.readouterr().out.splitlines()[-3]
         assert value.startswith("fos_")
         stored = session.scalars(select(ApiToken.token_hash)).all()
         assert value not in stored

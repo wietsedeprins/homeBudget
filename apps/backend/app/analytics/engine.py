@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics.categorization import categorize
 from app.analytics.recurring import detect_recurring
+from app.db.tenant import household_wide
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ class ProcessingResult:
     recurring_found: int
 
 
+@household_wide
 def process_all(session: Session) -> ProcessingResult:
     """Herbereken categorieën (niet-handmatige) en terugkerende reeksen, en commit.
 

@@ -3,6 +3,9 @@
 Een Mac staat niet altijd aan; daarom werken de taken met inhaalcontroles in plaats van vaste
 tijdstippen: elk uur kijkt ``maintenance`` wat er nodig is (controles van vandaag gedaan?
 back-up ouder dan 24 uur? hersteltest ouder dan 7 dagen? rapport vorige maand klaar?).
+
+Sprint 11: controles en rapporten draaien per gezin; de importmap, back-ups en hersteltests
+horen bij het gezin van de beheerder (``FINANCEOS_OPERATOR_HOUSEHOLD``).
 """
 
 import logging
@@ -14,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.safe_logging import describe
-from app.db.session import _session_factory
+from app.db.session import household_ids, household_session
 from app.models import JobRun
 from app.services import backup
 from app.services.checks import daily_checks
@@ -39,19 +42,24 @@ def import_scan_job(session: Session) -> JobRun:
     return run_job(session, "import_scan", lambda s: scan_imports(s).message())
 
 
-def maintenance(session: Session, now: datetime | None = None) -> list[JobRun]:
-    """Voer uit wat nodig is; geeft de uitgevoerde taken terug."""
+def maintenance(
+    session: Session, now: datetime | None = None, operator: bool = True
+) -> list[JobRun]:
+    """Voer uit wat nodig is voor het gezin van de sessie; geeft de uitgevoerde taken terug.
+
+    ``operator``: ook back-up en hersteltest (enkel voor het gezin van de beheerder).
+    """
     settings = get_settings()
     now = now or datetime.now(UTC)
     runs: list[JobRun] = []
     if not _ran_ok_today(session, "daily_checks", now):
-        runs.append(run_job(session, "daily_checks", lambda s: daily_checks(s, now)))
+        runs.append(run_job(session, "daily_checks", lambda s: daily_checks(s, now, operator)))
     if not _ran_ok_today(session, "monthly_report", now):
         today = _local_now(now).date()
         runs.append(
             run_job(session, "monthly_report", lambda s: ensure_previous_month_report(s, today))
         )
-    if settings.financeos_backup_passphrase.get_secret_value():
+    if operator and settings.financeos_backup_passphrase.get_secret_value():
         last_backup = last_run(session, "backup", "ok")
         if backup.backup_due(
             last_backup.started_at if last_backup else None,
@@ -70,16 +78,23 @@ def maintenance(session: Session, now: datetime | None = None) -> list[JobRun]:
     return runs
 
 
-def _with_session(fn):  # type: ignore[no-untyped-def]
-    def wrapper() -> None:
-        try:
-            with _session_factory()() as session:
-                fn(session)
-        except Exception as exc:  # noqa: BLE001 – de scheduler mag nooit stoppen
-            logger.warning("Geplande taak %s faalde: %s", fn.__name__, describe(exc))
+def _operator_import_scan() -> None:
+    try:
+        with household_session(get_settings().financeos_operator_household) as session:
+            import_scan_job(session)
+    except Exception as exc:  # noqa: BLE001 – de scheduler mag nooit stoppen
+        logger.warning("Geplande taak import_scan faalde: %s", describe(exc))
 
-    wrapper.__name__ = fn.__name__
-    return wrapper
+
+def maintenance_all() -> None:
+    """Onderhoud voor elk gezin, elk in een eigen sessie (een fout stopt de rest niet)."""
+    operator = get_settings().financeos_operator_household
+    for household_id in household_ids():
+        try:
+            with household_session(household_id) as session:
+                maintenance(session, operator=household_id == operator)
+        except Exception as exc:  # noqa: BLE001 – de scheduler mag nooit stoppen
+            logger.warning("Onderhoud voor gezin %s faalde: %s", household_id, describe(exc))
 
 
 def create_scheduler() -> BackgroundScheduler:
@@ -89,7 +104,7 @@ def create_scheduler() -> BackgroundScheduler:
     common = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 3600}
     if settings.financeos_auto_import:
         scheduler.add_job(
-            _with_session(import_scan_job),
+            _operator_import_scan,
             "interval",
             minutes=max(1, settings.financeos_import_scan_minutes),
             next_run_time=start + timedelta(seconds=20),
@@ -97,7 +112,7 @@ def create_scheduler() -> BackgroundScheduler:
             **common,
         )
     scheduler.add_job(
-        _with_session(maintenance),
+        maintenance_all,
         "interval",
         hours=1,
         next_run_time=start + timedelta(seconds=60),

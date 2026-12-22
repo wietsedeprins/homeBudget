@@ -25,6 +25,7 @@ from app.api import (
     mcp,
     opportunities,
     system,
+    users,
 )
 from app.api.deps import require_user
 from app.core.config import get_settings
@@ -116,6 +117,7 @@ def create_app() -> FastAPI:
     app.include_router(forecast.router, dependencies=protected)
     app.include_router(data_admin.router, dependencies=protected)
     app.include_router(household.router, dependencies=protected)
+    app.include_router(users.router, dependencies=protected)
     app.include_router(system.notifications_router, dependencies=protected)
     app.include_router(system.reports_router, dependencies=protected)
     app.include_router(system.system_router, dependencies=protected)

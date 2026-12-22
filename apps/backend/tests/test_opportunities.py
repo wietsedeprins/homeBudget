@@ -12,7 +12,7 @@ from app.analytics.opportunities import last_complete_month
 from app.main import create_app
 from app.models import Account, AuditLog, Notification
 from app.services.checks import check_savings_opportunities
-from app.services.tokens import create_token
+from tests.conftest import mcp_token
 from tests.kbc_builder import EMPLOYER, MAIN, SAVINGS, Row, build, monthly
 
 pytestmark = [pytest.mark.db]
@@ -182,8 +182,7 @@ def test_savings_notifications_once(loaded: TestClient, session: Session) -> Non
 
 @pytest.fixture
 def mcp(session: Session) -> Iterator[TestClient]:
-    value = create_token(session, "claude")
-    session.commit()
+    value = mcp_token(session)
     with TestClient(create_app(), headers={"Authorization": f"Bearer {value}"}) as c:
         yield c
 

@@ -314,7 +314,7 @@ def _shares(
 
 
 def joint_split(session: Session, end_month: date | None = None, months: int = 12) -> SplitReport:
-    settings = session.get(HouseholdSettings, 1)
+    settings = session.scalar(select(HouseholdSettings))  # één rij per gezin (RLS)
     mode = settings.split_mode if settings else "equal"
     members = list(session.scalars(select(HouseholdMember).order_by(HouseholdMember.id)))
     groups = household_groups(session)
