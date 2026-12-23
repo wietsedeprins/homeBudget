@@ -132,6 +132,10 @@ fi
 echo "==> Mappen"
 mkdir -p data/imports data/backups
 
+# shellcheck source=check-proxy-network.sh
+source "$(dirname "$0")/check-proxy-network.sh"
+check_proxy_network
+
 if [[ "$SYNC_DB_PASSWORD" == true ]]; then
   echo "==> Nieuw databasewachtwoord instellen in de bestaande database"
   docker compose up -d --wait db

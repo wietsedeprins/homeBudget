@@ -61,6 +61,10 @@ else
 fi
 echo "    nu op $(git log -1 --format='%h %s')"
 
+# shellcheck source=check-proxy-network.sh
+source "$(dirname "$0")/check-proxy-network.sh"
+check_proxy_network
+
 echo "==> Stack bouwen en starten"
 docker compose up -d --build --wait
 docker compose ps

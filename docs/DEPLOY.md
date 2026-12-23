@@ -76,13 +76,15 @@ worden aangemaakt zoals op de Mac. Daarna bouwt en start de stack.
 hang hem in het Docker-netwerk van NPM:
 
 ```bash
-docker network ls                       # zoek het netwerk van NPM, bv. npm_default
+# Naam van het netwerk van NPM (hangt af van de map waarin je NPM startte,
+# bv. npm_default of nginx-proxy-manager_default):
+docker ps --format '{{.Names}}  {{.Image}}  {{.Networks}}' | grep -i proxy
 cp .env.example .env && chmod 600 .env  # (of je .env van de Mac, zie hierboven)
 cat >> .env <<'ENV'
 FINANCEOS_ENV=production
 FINANCEOS_COOKIE_SECURE=true
 COMPOSE_FILE=docker-compose.yml:docker-compose.npm-network.yml
-FINANCEOS_PROXY_NETWORK=npm_default
+FINANCEOS_PROXY_NETWORK=npm_default   # vervang door de naam van hierboven
 ENV
 ./scripts/setup.sh
 ```
@@ -118,8 +120,12 @@ een database die al verrichtingen bevat).
 
 Bij variant B (NPM op dezelfde VM) voeg je in `.env` van de test ook
 `COMPOSE_FILE=docker-compose.yml:docker-compose.npm-network.yml`,
-`FINANCEOS_PROXY_NETWORK=npm_default` en `FINANCEOS_PROXY_ALIAS=financeos-test` toe; het
-script weigert een map die al productie is (en omgekeerd).
+`FINANCEOS_PROXY_NETWORK=<zelfde netwerk als productie>` en
+`FINANCEOS_PROXY_ALIAS=financeos-test` toe. Kijk in `~/financeos/.env` welke naam productie
+gebruikt; `npm_default` is enkel een voorbeeld. Bestaat het netwerk niet, dan stoppen
+`setup.sh` en `update.sh` vóór Compose start en tonen ze de netwerken die er wel zijn (anders
+meldt Compose "network … declared as external, but could not be found"). Het script weigert
+een map die al productie is (en omgekeerd).
 
 Een branch uitproberen vóór productie: `./scripts/update.sh <branch>` in `~/financeos-test`.
 
