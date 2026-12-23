@@ -29,7 +29,10 @@ def test_all_data_routes_require_login() -> None:
     routes = list(api_routes(create_app()))
     assert len(routes) >= 40, "routes niet gevonden: de controle zou niets testen"
     for route in routes:
-        if route.path.startswith(("/health", "/auth")):
+        if route.path.startswith(("/health", "/auth", "/public")):
+            continue
+        if route.path == "/billing/webhook/mollie":  # Mollie; status via de API opgevraagd
+            assert route.methods == {"POST"}
             continue
         if route.path.startswith("/mcp"):
             assert require_mcp_token in route.dependency_calls, route.path

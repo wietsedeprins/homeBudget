@@ -310,12 +310,114 @@ beheerder. Er verandert niets aan wat je ziet.
   docker compose exec backend python -m app.cli --household 2 create-token claude-an --user an
   ```
 
-Publieke registratie, betalingen en 2FA volgen pas in Sprint 12. Houd de server dus voorlopig
-enkel bereikbaar via LAN of Tailscale.
+Wil je andere gezinnen zelf laten registreren en betalen, volg dan deel 13. Zonder deel 13 blijft
+de server enkel bereikbaar via LAN of Tailscale.
+
+## 13. Publiek aanbieden met Cloudflare Tunnel (Sprint 12)
+
+Enkel de **productie**-installatie gaat publiek. De testomgeving krijgt geen publiek adres. De
+tunnel maakt een uitgaande verbinding naar Cloudflare: **geen port forwarding** op de router.
+
+> Let op: Cloudflare beëindigt de HTTPS-verbinding en ziet dus het verkeer. Vermeld Cloudflare
+> als verwerker in je privacyverklaring (het sjabloon doet dat al). Laat de juridische teksten
+> (`/privacy`, `/voorwaarden`) nakijken voordat je live gaat, en regel ondernemingsnummer en
+> facturatie (ROADMAP, "Blijft belangrijk bij een publieke dienst").
+
+### 13.1 Vooraf
+
+1. **Zet zelf tweestapsverificatie aan** (Account → Tweestapsverificatie) voor elke beheerder
+   van gezin 1. In de publieke modus weigert FinanceOS beheeracties voor beheerders zonder 2FA.
+2. Een domein in Cloudflare (bv. `finance.example.be`).
+3. Een mailbox om te versturen (SMTP van je mailprovider, bv. een apart adres
+   `noreply@…` met een app-wachtwoord).
+4. Een Mollie-account. Begin met de **testsleutel** (`test_…`).
+
+### 13.2 De tunnel
+
+1. Cloudflare-dashboard → **Zero Trust → Networks → Tunnels → Create a tunnel** (type
+   *Cloudflared*), naam `financeos`.
+2. Kies Debian en voer het getoonde installatiecommando (met token) uit op de VM. Daarmee
+   draait `cloudflared` als systemd-dienst:
+   ```bash
+   sudo systemctl status cloudflared
+   ```
+3. **Public hostname**: `finance.example.be`, service `HTTP` → `<LAN-IP>:3000` (de frontend
+   van productie, zie `FINANCEOS_FRONTEND_BIND`). Nooit poort 8000 (backend) of 5432 (db).
+4. SSL/TLS → **Full**; *Always Use HTTPS* aan.
+5. Aanbevolen: Security → WAF → regel "Block" voor URI-pad begint met `/api/backend/mcp`
+   (Claude blijft via LAN/Tailscale werken) en een rate-limitingregel voor
+   `/api/backend/auth/` (bovenop die van FinanceOS).
+
+### 13.3 `.env` van productie
+
+```bash
+cd ~/financeos && nano .env
+```
+
+```dotenv
+FINANCEOS_ENV=production
+FINANCEOS_COOKIE_SECURE=true
+FINANCEOS_PUBLIC=true
+FINANCEOS_PUBLIC_URL=https://finance.example.be
+# Enkel als de frontend uitsluitend via tunnel/NPM bereikbaar is (firewall, deel 5):
+FINANCEOS_TRUST_FORWARDED=true
+FINANCEOS_OPERATOR_NAME=Jouw naam of onderneming
+FINANCEOS_CONTACT_EMAIL=privacy@example.be
+
+FINANCEOS_MAIL_BACKEND=smtp
+FINANCEOS_SMTP_HOST=smtp.example.be
+FINANCEOS_SMTP_PORT=587
+FINANCEOS_SMTP_USER=noreply@example.be
+FINANCEOS_SMTP_PASSWORD=…
+FINANCEOS_MAIL_FROM=FinanceOS <noreply@example.be>
+
+FINANCEOS_BILLING=true
+FINANCEOS_MOLLIE_API_KEY=test_…
+FINANCEOS_TRIAL_DAYS=30
+FINANCEOS_GRACE_DAYS=7
+```
+
+```bash
+chmod 600 .env && docker compose up -d
+```
+
+Controle:
+```bash
+curl -s https://finance.example.be/api/backend/public/info
+```
+geeft `"registration_open": true` en de plannen Basis en Plus.
+
+### 13.4 Proef met Mollie (testmodus)
+
+1. Registreer een testgezin op `https://finance.example.be/registreren` met een eigen tweede
+   e-mailadres; bevestig de mail en meld je aan.
+2. Stel 2FA in, ga naar **Plan en betaling** en kies Basis. Op de testpagina van Mollie kies je
+   "Paid". Binnen een minuut staat het plan op "Actief" (de webhook
+   `…/api/backend/billing/webhook/mollie` moet publiek bereikbaar zijn).
+3. Probeer ook "Failed" en opzeggen. Alles werkt, zet dan de live-sleutel (`live_…`) in `.env`
+   en herstart (`docker compose up -d`).
+
+Prijzen of limieten aanpassen (geldt voor nieuwe betalingen; lopende Mollie-abonnementen
+behouden hun bedrag tot een planwijziging):
+```bash
+docker compose exec db psql -U financeos -d financeos \
+  -c "UPDATE plans SET price_month = 4.00 WHERE code = 'basis';"
+```
+
+### 13.5 Wat er publiek verandert
+
+- Registreren, wachtwoord vergeten en e-mailverificatie staan open; aanmelden kan pas na het
+  bevestigen van het e-mailadres. Beheerders hebben 2FA nodig.
+- Rate limiting per IP (via `CF-Connecting-IP`) op aanmelden, registreren, herstel en 2FA.
+- Gezin 1 (de uitbater, `FINANCEOS_OPERATOR_HOUSEHOLD`) en gezinnen die je met de CLI maakt,
+  betalen nooit. De importmap en de back-ups blijven van gezin 1.
+- Een gezin zonder geldige betaling wordt na het respijt **alleen-lezen**; het kan altijd nog
+  exporteren of alles wissen.
+- Terug naar enkel LAN/Tailscale: tunnel verwijderen in Cloudflare en `FINANCEOS_PUBLIC=false`.
 
 ## Controlelijst
 
-- [ ] Geen port forwarding op de router; enkel LAN + Tailscale.
+- [ ] Geen port forwarding op de router; enkel LAN + Tailscale (of de Cloudflare Tunnel, deel 13).
 - [ ] `FINANCEOS_ENV=production`, `FINANCEOS_COOKIE_SECURE=true` in `.env` (rechten 600).
 - [ ] Poorten 3000/3001 enkel bereikbaar vanaf NPM (Proxmox-firewall of variant B).
 - [ ] Test in een aparte kloon (`~/financeos-test`) met enkel demogegevens en de gele banner.
@@ -323,3 +425,6 @@ enkel bereikbaar via LAN of Tailscale.
 - [ ] Back-ups op de NAS; hersteltest groen op **Systeem**.
 - [ ] `FINANCEOS_SECRET_KEY` en `FINANCEOS_BACKUP_PASSPHRASE` in je wachtwoordbeheerder.
 - [ ] Claude: `./scripts/mcp-setup.sh --remote …` geeft "OK".
+- [ ] Publiek (deel 13, optioneel): enkel productie in de tunnel, beheerders met 2FA,
+      `FINANCEOS_TRUST_FORWARDED=true` enkel met firewall, MCP-pad geblokkeerd in de WAF,
+      juridische teksten nagekeken, eerst Mollie-testmodus.

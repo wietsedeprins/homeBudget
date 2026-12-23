@@ -95,4 +95,30 @@ describe("AuthGate", () => {
     render(<AuthGate api={api}>inhoud</AuthGate>);
     expect(await screen.findByRole("alert")).toHaveTextContent("niet bereikbaar");
   });
+
+  it("vraagt een tweede stap als tweestapsverificatie aan staat", async () => {
+    const api = {
+      ...makeApi({ ...OUT, registration_open: true }),
+      totp: vi.fn().mockResolvedValue(IN),
+    };
+    api.login.mockResolvedValue({ ...OUT, two_factor_pending: true, challenge: "tfa_fictief" });
+    render(<AuthGate api={api}>geheime inhoud</AuthGate>);
+    expect(await screen.findByRole("link", { name: "Nieuw gezin registreren" })).toBeInTheDocument();
+    fill(/Gebruikersnaam/, "wietse");
+    fill(/^Wachtwoord/, "correct-horse-battery");
+    fireEvent.click(screen.getByRole("button", { name: "Aanmelden" }));
+    expect(await screen.findByText(/authenticator-app/)).toBeInTheDocument();
+    expect(screen.queryByText("geheime inhoud")).not.toBeInTheDocument();
+    fill(/^Code/, " 123456 ");
+    fireEvent.click(screen.getByRole("button", { name: "Bevestigen" }));
+    expect(await screen.findByText("geheime inhoud")).toBeInTheDocument();
+    expect(api.totp).toHaveBeenCalledWith("tfa_fictief", "123456");
+  });
+
+  it("meldt alleen-lezen en verplichte tweestapsverificatie", async () => {
+    const api = makeApi({ ...IN, read_only: true, two_factor_setup_required: true });
+    render(<AuthGate api={api}>inhoud</AuthGate>);
+    expect(await screen.findByText(/abonnement is verlopen/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nu instellen" })).toHaveAttribute("href", "/account");
+  });
 });

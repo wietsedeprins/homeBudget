@@ -264,6 +264,39 @@ Zie `docs/DEPLOY.md` voor de installatie op een Proxmox-VM achter Nginx Proxy Ma
 - Er is nog geen e-mailverificatie, 2FA of registratie.
 - Gezinnen maak je enkel via de CLI (`create-household`).
 
+## Maatregelen Sprint 12 (publieke dienst)
+
+Standaard staat alles uit (`FINANCEOS_PUBLIC=false`, `FINANCEOS_BILLING=false`): een lokale
+installatie verandert niet.
+
+- **Registratie en herstel**: e-mailverificatie verplicht vóór aanmelden; antwoorden op
+  registratie, herstel en opnieuw sturen zijn neutraal (geen accountopsporing). Eenmalige
+  tokens (`auth_tokens`) als SHA-256-hash, met vervaldatum (verificatie 2 dagen, herstel 1 uur,
+  2FA-stap 5 minuten) en maximaal 5 pogingen; een nieuw token maakt het vorige ongeldig.
+  Wachtwoordherstel beëindigt alle sessies. Mails bevatten enkel een link, geen gegevens.
+- **Tweestapsverificatie**: TOTP (RFC 6238) met venster ±30 s; elke code één keer
+  (`totp_last_step`). Geheim versleuteld met AES-GCM (sleutel afgeleid van
+  `FINANCEOS_SECRET_KEY`); 10 herstelcodes enkel als hash. Aanmelden in twee stappen: na het
+  wachtwoord geen sessiecookie, enkel een kortlevende challenge. Uitschakelen vraagt wachtwoord
+  én code. Verplicht voor beheerders in de publieke modus (`require_admin`).
+- **Rate limiting per IP** op aanmelden, registreren, verificatie, herstel, 2FA en
+  uitnodigingen (30 per 10 minuten), bovenop de vertraging per gebruikersnaam. Het IP komt uit
+  `CF-Connecting-IP`/`X-Forwarded-For` enkel met `FINANCEOS_TRUST_FORWARDED=true`. In het
+  geheugen van één backendproces (de standaardopstelling).
+- **Betalingen**: FinanceOS ziet geen kaart- of rekeninggegevens van betalingen (afrekenpagina
+  van Mollie). Mollie-webhooks zijn niet ondertekend; de backend vraagt daarom elke betaling
+  opnieuw op bij Mollie met de API-sleutel en controleert gezin én klant-id. De webhook is de
+  enige route zonder aanmelding die iets wijzigt; ze geeft geen informatie terug. Betalingen
+  worden gelogd in `billing_events` (id, status, bedrag), met RLS.
+- **Alleen-lezen** na het respijt (402), nooit automatisch wissen; lezen, exporteren en wissen
+  blijven mogelijk (AVG).
+- **HSTS** in productie (`max-age` 1 jaar, enkel over HTTPS van kracht). Publiek enkel via de
+  Cloudflare Tunnel naar de frontend; backend en database blijven op 127.0.0.1. Aanbevolen:
+  MCP-pad blokkeren in de Cloudflare-WAF.
+- **Juridisch**: `/privacy` en `/voorwaarden` zijn sjablonen, zichtbaar gemarkeerd, met
+  uitbater en contact uit `.env`. Laten nakijken vóór publieke ingebruikname.
+- Secrets in `.env`: `FINANCEOS_SMTP_PASSWORD`, `FINANCEOS_MOLLIE_API_KEY` (nooit in Git).
+
 ## Sleutels en wachtwoordzinnen
 
 | Geheim | Waar | Kwijt? |

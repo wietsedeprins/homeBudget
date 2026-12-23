@@ -70,50 +70,43 @@ Oorspronkelijk plan:
   mogelijk zijn.
 - Deduplicatie en de HMAC van rekeningnummers werken binnen het gezin.
 
-## Sprint 12 – Abonnement (betaalde dienst) (gepland)
+## Sprint 12 – Publieke dienst met abonnement (klaar, versie 1.7)
 
-**Abonnementen en betalingen**
-- Plannen, bijvoorbeeld een proefperiode en "Gezin" per maand of per jaar, met limieten op het
-  aantal gebruikers en rekeningen.
-- Betalingen via een erkende betaaldienst. **Mollie** is aanbevolen voor België (Bancontact,
-  SEPA-domiciliëring, terugkerende betalingen); Stripe Billing is het alternatief.
-- FinanceOS bewaart nooit kaart- of rekeninggegevens van de betaling. De status komt via
-  ondertekende webhooks in een tabel `subscriptions`.
-- Verloopt een abonnement, dan wordt het gezin na een respijtperiode **alleen-lezen**.
-  Gegevens worden nooit automatisch gewist; dat gebeurt enkel op vraag van het gezin.
+Gekozen: **Mollie**, **Cloudflare Tunnel** (enkel productie; test blijft intern), plannen
+**Proef (30 dagen) + Basis (€ 3/maand, 2 gebruikers, 4 rekeningen) + Plus (€ 6/maand,
+6 gebruikers, onbeperkt rekeningen)**, aanpasbaar in de tabel `plans`.
+
+Alles staat achter twee schakelaars, standaard **uit** (de Mac en de testomgeving veranderen
+niet): `FINANCEOS_PUBLIC` en `FINANCEOS_BILLING`.
 
 **Registratie en accounts**
-- Publieke registratie met verificatie van het e-mailadres.
-- Wachtwoord vergeten.
-- Tweestapsverificatie (TOTP), aanbevolen voor iedereen en verplicht voor beheerders.
-- Dit vereist een mailprovider (SMTP).
+- Publieke registratie (`/registreren`): nieuw gezin, registrant wordt beheerder, aanvaarden van
+  voorwaarden en privacyverklaring. Antwoorden verraden niet of een e-mailadres al bestaat.
+- E-mailverificatie verplicht vóór het aanmelden; wachtwoord vergeten met een link van 1 uur.
+  Aanmelden met gebruikersnaam of e-mailadres.
+- Tweestapsverificatie (TOTP, RFC 6238) met 10 herstelcodes; het geheim versleuteld (AES-GCM),
+  herstelcodes enkel als hash, elke code één keer. **Verplicht voor beheerders** in de publieke
+  modus (beheeracties geweigerd tot het ingesteld is), aangeraden voor iedereen.
+- Mail via SMTP (`FINANCEOS_MAIL_BACKEND=smtp`); mails bevatten enkel een eenmalige link.
 
-## Belangrijk vóór Sprint 12: dit verandert de risico's
+**Abonnementen**
+- Proefperiode bij registratie; afrekenen bij Mollie (eerste betaling → Mollie-abonnement per
+  maand). De webhook wordt nooit geloofd: FinanceOS vraagt elke betaling zelf op bij Mollie.
+- Limieten: gebruikers (uitnodigingen) en rekeningen (een import die een rekening te veel zou
+  toevoegen, wordt geweigerd).
+- Mislukte betaling → "achterstallig"; na het einde van de periode + 7 dagen respijt wordt het
+  gezin **alleen-lezen** (402): lezen, exporteren en wissen blijft altijd mogelijk, gegevens
+  worden nooit automatisch gewist. Melding 3 dagen voor het einde.
+- Het gezin van de uitbater (`FINANCEOS_OPERATOR_HOUSEHOLD`) en gezinnen via de CLI betalen niet.
 
-1. **Publiek bereikbaar.** Betalende gezinnen moeten via internet kunnen inloggen. Dat breekt
-   met "enkel LAN/Tailscale" uit Sprint 9.
-   - Mogelijkheden: Cloudflare Tunnel, of poort 443 enkel naar NPM voor productie. De test blijft
-     intern.
-   - Nodig: rate limiting per IP (nu per gebruikersnaam en in het geheugen), fail2ban of een WAF,
-     monitoring, back-ups buiten huis (3-2-1) en een update- en patchbeleid.
-2. **Hosting.** Een homelab is geschikt om te starten, maar voor klanten tellen
-   beschikbaarheid (stroom, internet) en aansprakelijkheid. Dankzij Docker is een overstap naar
-   een VPS in de EU later eenvoudig.
-3. **Wettelijk (België/EU).** Je verwerkt financiële gegevens van anderen. Daarvoor zijn nodig:
-   - privacyverklaring, algemene voorwaarden en een verwerkersovereenkomst;
-   - een register van verwerkingsactiviteiten en een DPIA (sterk aanbevolen bij financiële
-     gegevens);
-   - een ondernemingsnummer en btw-facturatie.
+**Publieke toegang**
+- Rate limiting per IP (CF-Connecting-IP achter de tunnel) op aanmelden, registreren, herstel,
+  2FA en uitnodigingen; HSTS; `GET /public/info`.
+- Sjablonen voor privacyverklaring en voorwaarden (`/privacy`, `/voorwaarden`), duidelijk
+  gemarkeerd: laten nakijken door een adviseur.
+- Handleiding: `docs/DEPLOY.md`, deel 13 (Cloudflare Tunnel).
 
-   De CSV-upload door de gebruiker zelf is geen PSD2-rekeninginformatiedienst, maar laat dit
-   bevestigen door een adviseur, zeker vóór een eventuele Open Banking-koppeling.
-4. **Merknaam.** Gebruik "KBC" niet in de productnaam of in marketing, om geen band met de bank
-   te suggereren. Spreek van "ondersteunt CSV-exports van KBC".
-
-## Open beslissingen voor Sprint 12
-
-- Betaaldienst: Mollie of Stripe.
-- Prijs, proefperiode en limieten per plan.
-- Publieke toegang: Cloudflare Tunnel of port forwarding.
-- Mailprovider.
-- Onderneming en facturatie.
+**Bewust niet in deze sprint** (kandidaten voor later): jaarplannen, facturen met btw
+(Mollie levert betaalbewijzen; facturatie via je boekhouding), QR-code voor 2FA (sleutel en
+`otpauth://`-link volstaan), WebAuthn/passkeys, automatisch opruimen van nooit bevestigde
+registraties, rate limiting over meerdere backendprocessen (nu in het geheugen van één proces).

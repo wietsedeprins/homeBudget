@@ -1,4 +1,4 @@
-const REQUEST_HEADERS = ["cookie", "content-type", "accept"];
+const REQUEST_HEADERS = ["cookie", "content-type", "accept", "x-forwarded-for", "cf-connecting-ip"];
 const RESPONSE_HEADERS = ["content-type", "content-disposition", "set-cookie", "cache-control"];
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SEGMENT = /^[A-Za-z0-9_-]+$/;

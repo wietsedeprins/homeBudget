@@ -279,3 +279,25 @@ backend (FINANCEOS_SCHEDULER=true, enkel in Docker Compose)
   - `/uitnodiging` werkt zonder aanmelden.
   - De Gezin-pagina toont `UsersPanel`, en Rekeningen heeft de knop "Privé maken".
 
+## Publieke dienst (Sprint 12)
+
+```
+internet ─HTTPS─► Cloudflare ─tunnel (cloudflared op de VM)─► frontend :3000 ─► backend ─► db
+                                                     Mollie ─webhook─┘  │
+                                                     SMTP ◄─verificatie/herstel─┘
+```
+
+- Twee schakelaars: `FINANCEOS_PUBLIC` (registratie, e-mailverificatie, verplichte 2FA voor
+  beheerders, rate limiting per IP) en `FINANCEOS_BILLING` (plannen, limieten, Mollie,
+  alleen-lezen). Standaard uit.
+- `app/services/registration.py` (registreren, verifiëren, herstel), `auth_tokens.py`
+  (eenmalige tokens), `mailer.py` (smtp/console/memory), `app/core/totp.py`,
+  `app/core/ratelimit.py`.
+- `app/services/billing.py`: `billing_state()` bepaalt status en alleen-lezen (periode +
+  respijt); `start_checkout()` → Mollie eerste betaling (mandaat) → webhook →
+  `handle_webhook()` vraagt de betaling op en start het maandabonnement bij Mollie;
+  terugkerende betalingen verlengen de periode. `require_user` blokkeert wijzigingen bij
+  alleen-lezen; limieten in `create_invitation`/`accept_invitation` en de importer.
+- Frontend: publieke pagina's (`/registreren`, `/e-mail-bevestigen`, `/wachtwoord-vergeten`,
+  `/wachtwoord-herstellen`, `/privacy`, `/voorwaarden`) buiten de AuthGate; `/account` en
+  `/plan` voor aangemelde gebruikers; aanmelden in twee stappen.

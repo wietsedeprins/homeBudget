@@ -881,3 +881,54 @@ a.button.primary {
   user-select: all;
   padding: 0.5rem;
 }
+
+/* Sprint 12: account, plan en publieke pagina's */
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+.facts dt {
+  color: var(--muted, #6b7280);
+}
+.facts dd {
+  margin: 0;
+}
+.plan-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+.plan-list li {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 0.25rem 1.5rem;
+  list-style: none;
+  padding: 0;
+}
+code.secret {
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+  word-break: break-all;
+}
+label.checkbox {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.auth-links {
+  text-align: center;
+}
+.legal {
+  max-width: 46rem;
+  margin: 2rem auto;
+}

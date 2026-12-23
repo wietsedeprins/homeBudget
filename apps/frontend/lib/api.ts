@@ -282,6 +282,16 @@ export type AuthStatus = {
   household_name?: string | null;
   role?: Role | null;
   member_id?: number | null;
+  /** Sprint 12 (publieke dienst). */
+  registration_open?: boolean;
+  email?: string | null;
+  email_verified?: boolean;
+  two_factor_enabled?: boolean;
+  two_factor_setup_required?: boolean;
+  /** Wachtwoord klopt, code uit de authenticator-app nodig (``challenge`` meesturen). */
+  two_factor_pending?: boolean;
+  challenge?: string | null;
+  read_only?: boolean;
 };
 export type Credentials = { username: string; password: string };
 
@@ -290,6 +300,100 @@ export const fetchAuthStatus = (fetchImpl: FetchImpl = fetch) =>
 export const setupUser = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/setup", c);
 export const login = (c: Credentials) => sendJson<AuthStatus>("POST", "/auth/login", c);
 export const logout = () => sendJson<void>("POST", "/auth/logout");
+export const loginTotp = (challenge: string, code: string) =>
+  sendJson<AuthStatus>("POST", "/auth/login/totp", { challenge, code });
+
+// --- Publieke dienst (Sprint 12) --------------------------------------------------------------
+export type Message = { message: string };
+export type Registration = {
+  household_name: string;
+  username: string;
+  email: string;
+  password: string;
+  accept_terms: boolean;
+};
+export type PublicPlan = {
+  code: string;
+  name: string;
+  /** Decimale string. */
+  price_month: string;
+  currency: string;
+  max_users: number;
+  max_accounts: number | null;
+};
+export type PublicInfo = {
+  public: boolean;
+  registration_open: boolean;
+  billing: boolean;
+  trial_days: number;
+  operator_name: string;
+  contact_email: string;
+  plans: PublicPlan[];
+};
+
+export const fetchPublicInfo = (fetchImpl: FetchImpl = fetch) =>
+  getJson<PublicInfo>("/public/info", fetchImpl, API_URL);
+export const register = (body: Registration) =>
+  sendJson<Message>("POST", "/auth/register", body);
+export const verifyEmail = (token: string) =>
+  sendJson<Message>("POST", "/auth/verify-email", { token });
+export const resendVerification = (email: string) =>
+  sendJson<Message>("POST", "/auth/resend-verification", { email });
+export const forgotPassword = (email: string) =>
+  sendJson<Message>("POST", "/auth/forgot-password", { email });
+export const resetPassword = (token: string, password: string) =>
+  sendJson<Message>("POST", "/auth/reset-password", { token, password });
+
+export type AccountInfo = {
+  username: string;
+  email: string | null;
+  email_verified: boolean;
+  two_factor_enabled: boolean;
+  recovery_codes_left: number;
+};
+export type TotpSetup = { secret: string; otpauth_uri: string };
+export type RecoveryCodes = { recovery_codes: string[] };
+
+export const fetchAccount = (fetchImpl: FetchImpl = fetch) =>
+  getJson<AccountInfo>("/account", fetchImpl, API_URL);
+export const changeEmail = (email: string, password: string) =>
+  sendJson<AccountInfo>("POST", "/account/email", { email, password });
+export const changePassword = (current_password: string, new_password: string) =>
+  sendJson<AccountInfo>("POST", "/account/password", { current_password, new_password });
+export const startTotpSetup = (password: string) =>
+  sendJson<TotpSetup>("POST", "/account/2fa/setup", { password });
+export const enableTotp = (code: string) =>
+  sendJson<RecoveryCodes>("POST", "/account/2fa/enable", { code });
+export const disableTotp = (password: string, code: string) =>
+  sendJson<AccountInfo>("POST", "/account/2fa/disable", { password, code });
+export const renewRecoveryCodes = (password: string, code: string) =>
+  sendJson<RecoveryCodes>("POST", "/account/2fa/recovery-codes", { password, code });
+
+export type BillingStatus =
+  | "free"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "expired";
+export type Billing = {
+  enabled: boolean;
+  status: BillingStatus;
+  read_only: boolean;
+  plan: PublicPlan | null;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  access_until: string | null;
+  users: number;
+  accounts: number;
+  plans: PublicPlan[];
+};
+
+export const fetchBilling = (fetchImpl: FetchImpl = fetch) =>
+  getJson<Billing>("/billing", fetchImpl, API_URL);
+export const startCheckout = (plan: string) =>
+  sendJson<{ checkout_url: string | null }>("POST", "/billing/checkout", { plan });
+export const cancelBilling = () => sendJson<void>("POST", "/billing/cancel");
 
 // --- Gebruikers en uitnodigingen (Sprint 11) ---------------------------------------------------
 export type InvitationInfo = { household_name: string; role: Role };

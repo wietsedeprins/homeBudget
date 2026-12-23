@@ -180,6 +180,11 @@ def create_invitation(session: Session, actor: User, role: str = "member") -> st
     """Eenmalige uitnodiging (7 dagen geldig); geeft het token terug. Commit niet."""
     if role not in ROLES:
         raise HouseholdError("Onbekende rol.")
+    from app.services.billing import user_limit_error
+
+    limit = user_limit_error(session, actor.household_id, pending_invitations=True)
+    if limit:
+        raise HouseholdError(limit)
     value = INVITE_PREFIX + secrets.token_urlsafe(32)
     invitation = Invitation(
         household_id=actor.household_id,
@@ -250,6 +255,12 @@ def accept_invitation(
     """
     invitation = _open_invitation(session, value)
     validate_password(password)
+    from app.services.billing import user_limit_error
+
+    set_household(session, invitation.household_id)
+    limit = user_limit_error(session, invitation.household_id, pending_invitations=False)
+    if limit:
+        raise HouseholdError(limit)
     if session.scalar(select(User.id).where(User.username == username)) is not None:
         raise UsernameTakenError("Die gebruikersnaam is al in gebruik.")
     user, _ = set_password(

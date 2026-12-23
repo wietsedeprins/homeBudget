@@ -111,16 +111,32 @@ def import_file(
         warnings=[],
     )
 
-    if result.errors:
+    errors = list(result.errors)
+    if not errors:
+        # Sprint 12: limiet op het aantal rekeningen van het plan (enkel met abonnementen).
+        from app.db.tenant import current_household
+        from app.services.billing import account_limit_error
+
+        household_id = current_household(session)
+        limit = (
+            account_limit_error(
+                session, household_id, {iban_hmac(tx.account_iban) for tx in result.transactions}
+            )
+            if household_id is not None
+            else None
+        )
+        if limit:
+            errors.append(ImportIssue(limit))
+    if errors:
         record.status = "failed"
-        record.rows_error = len({e.row for e in result.errors if e.row is not None})
-        record.errors = _issues(result.errors)
+        record.rows_error = len({e.row for e in errors if e.row is not None})
+        record.errors = _issues(errors)
         record.warnings = _issues(result.warnings)
         session.add(record)
         session.flush()
         _audit(session, record)
         session.commit()
-        logger.info("Import %s mislukt: %d fout(en)", record.id, len(result.errors))
+        logger.info("Import %s mislukt: %d fout(en)", record.id, len(errors))
         return record
 
     record.status = "completed"
