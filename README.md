@@ -32,6 +32,8 @@ TypeScript MCP-server · Docker Compose · Pytest + Vitest
 
 ## Documentatie
 
+- [Handleiding voor gebruikers](docs/HANDLEIDING_GEBRUIKER.md)
+- [Technische handleiding voor de beheerder](docs/HANDLEIDING_BEHEERDER.md)
 - [Ontwerpdocument (PDF)](docs/design/KBC_FinanceOS_Technische_Architectuur_en_Ontwikkelplan.pdf)
 - [Architectuur](docs/ARCHITECTURE.md)
 - [Database](docs/DATABASE.md)
