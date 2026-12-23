@@ -276,6 +276,62 @@ Zet in `.env` `FINANCEOS_BACKUP_PATH=/mnt/nas/financeos/backups` en herstart:
 hersteltest slagen. De bestanden zijn al versleuteld (AES-256-GCM); bewaar de wachtwoordzin
 en `FINANCEOS_SECRET_KEY` in je wachtwoordbeheerder, niet op de NAS.
 
+## 10b. Back-ups naar een USB-schijf aan de Proxmox-host
+
+Voor een USB-schijf die enkel voor back-ups dient. Geef de schijf als **disk** door aan de VM:
+dat is stabieler dan USB-passthrough en overleeft een herstart.
+
+**Op de Proxmox-host** (shell van de node):
+
+```bash
+ls -l /dev/disk/by-id/ | grep -i usb        # bv. usb-WD_Elements_25A3_5758…-0:0
+qm list                                     # VMID van de Docker-VM, bv. 101
+qm set 101 -scsi1 /dev/disk/by-id/usb-WD_Elements_25A3_5758…-0:0,backup=0
+```
+
+`backup=0` houdt de schijf buiten de VM-back-ups (vzdump) van Proxmox. Ziet de VM de schijf
+niet meteen, herstart de VM dan één keer.
+
+**In de VM:**
+
+```bash
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL       # zoek de nieuwe schijf, bv. sdb
+```
+
+Enkel als de schijf **nieuw of leeg** mag zijn (dit wist alles erop):
+```bash
+sudo parted -s /dev/sdb mklabel gpt mkpart backup ext4 0% 100%
+sudo mkfs.ext4 -L financeos-backup /dev/sdb1
+```
+
+Koppelen via het label, met `nofail` zodat de VM ook zonder schijf opstart:
+```bash
+sudo mkdir -p /mnt/backup
+echo 'LABEL=financeos-backup /mnt/backup ext4 defaults,nofail,x-systemd.device-timeout=10s 0 2' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount -a && df -h /mnt/backup
+sudo mkdir -p /mnt/backup/financeos/productie
+sudo chown 10001:10001 /mnt/backup/financeos/productie   # gebruiker van de backend-container
+```
+
+In de `.env` van **productie**:
+```dotenv
+FINANCEOS_BACKUP_PATH=/mnt/backup/financeos/productie
+```
+
+```bash
+docker compose up -d
+docker compose exec backend python -m app.cli backup
+docker compose exec backend python -m app.cli restore-test
+ls -lh /mnt/backup/financeos/productie
+```
+
+Ontbreekt de schijf later (losgekoppeld), dan bestaat de map `productie` niet en mislukt de
+back-up met een melding op **Systeem**, in plaats van stil op de systeemschijf te schrijven.
+Bestaande back-ups uit `data/backups` kun je eenmalig overzetten:
+`sudo cp -a data/backups/. /mnt/backup/financeos/productie/`. De testomgeving heeft enkel
+fictieve gegevens en hoort niet op deze schijf. Bewaar de wachtwoordzin en
+`FINANCEOS_SECRET_KEY` in je wachtwoordbeheerder, niet op de schijf.
+
 ## 11. Bijwerken (test → productie → Mac)
 
 Nieuwe versies volgen altijd dezelfde volgorde. `./scripts/update.sh` weigert bij lokale
